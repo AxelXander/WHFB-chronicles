@@ -1,8 +1,8 @@
-/* ==========================================================================
- * Проект: Летопись Старого Света (WHFB Chronicles)
- * Автор: AxelXander (https://github.com/AxelXander/WHFB-chronicles)
- * Все права на интерфейс, компиляцию карты и исходный код принадлежат автору.
- * ========================================================================== */
+/* ============================================================================
+ * Project: Chronicles of the Old World (WHFB Chronicles)
+ * Author: AxelXander (https://github.com/AxelXander/WHFB-chronicles)
+ * All rights to the UI, map compilation, and source code belong to the author.
+ * ============================================================================ */
 const baseCanvas = document.getElementById('baseCanvas');
 const baseCtx = baseCanvas.getContext('2d');
 

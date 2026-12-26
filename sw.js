@@ -1,10 +1,8 @@
-/* ==========================================================================
- * Проект: Летопись Старого Света (WHFB Chronicles)
- * Автор: AxelXander (https://github.com/AxelXander/WHFB-chronicles)
- * Все права на интерфейс, компиляцию карты и исходный код принадлежат автору.
- * Service Worker для работы офлайн (PWA)
- * ========================================================================== */
-
+/* ============================================================================
+ * Project: Chronicles of the Old World (WHFB Chronicles)
+ * Author: AxelXander (https://github.com/AxelXander/WHFB-chronicles)
+ * All rights to the UI, map compilation, and source code belong to the author.
+ * ============================================================================ */
 const CACHE_NAME = 'warhammer-chronicles-v21';
 const ASSETS = [
     './',

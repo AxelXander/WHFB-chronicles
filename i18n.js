@@ -1,10 +1,8 @@
-/* ==========================================================================
- * Проект: Летопись Старого Света (WHFB Chronicles)
- * Автор: AxelXander (https://github.com/AxelXander/WHFB-chronicles)
- * Все права на интерфейс, компиляцию карты и исходный код принадлежат автору.
- * Модуль локализации (RU / EN)
- * ========================================================================== */
-
+/* ============================================================================
+ * Project: Chronicles of the Old World (WHFB Chronicles)
+ * Author: AxelXander (https://github.com/AxelXander/WHFB-chronicles)
+ * All rights to the UI, map compilation, and source code belong to the author.
+ * ============================================================================ */
 const I18N_DICT = {
     ru: {
         pageTitle: 'Хроники WHFB',
