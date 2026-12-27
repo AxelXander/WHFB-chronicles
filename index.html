@@ -47,38 +47,39 @@
                 <div>
                     <div class="section-title">
                         <span data-i18n="secEra">1. Активная эпоха</span>
-                        <div style="display: flex; gap: 3px">
-                            <button
-                                class="btn btn-sm"
-                                onclick="openEraModal(false)"
-                                data-i18n-title="btnAddEraTitle"
-                                title="Добавить эпоху"
-                            >
-                                <span class="era-plus">+</span>
-                            </button>
-                            <button
-                                class="btn btn-sm"
-                                id="btnEditEra"
-                                onclick="openEraModal(true)"
-                                data-i18n-title="btnEditEraTitle"
-                                title="Переименовать эпоху"
-                            >
-                                <span class="flip-pen">✎</span>
-                            </button>
-                            <button
-                                class="btn btn-sm btn-danger"
-                                id="btnDelEra"
-                                onclick="confirmDeleteEra()"
-                                data-i18n-title="btnDelEraTitle"
-                                title="Удалить эпоху"
-                            >
-                                ✕
-                            </button>
-                        </div>
+                        <button class="btn btn-sm" data-i18n="btnNewEra" onclick="openEraModal(null)">
+                            + Новая
+                        </button>
                     </div>
-                    <div class="era-controls">
-                        <select id="activeEraSelect" aria-label="Активная эпоха" onchange="switchEra()"></select>
+                    <div class="era-slider-wrap" id="eraSliderWrap">
+                        <div class="era-slider-bubble" id="eraSliderBubble"></div>
+                        <input
+                            type="range"
+                            id="eraRangeSlider"
+                            class="era-slider"
+                            min="0"
+                            max="2"
+                            step="0.01"
+                            value="0"
+                            aria-label="Ползунок эпох"
+                        />
                     </div>
+                    <div class="search-wrap">
+                        <input
+                            type="text"
+                            id="eraSearch"
+                            data-i18n-ph="eraSearchPh"
+                            placeholder="Поиск эпохи..."
+                            oninput="onSearchInput('eraSearch', 'clearEraSearch', renderEras)"
+                        />
+                        <span
+                            class="search-clear"
+                            id="clearEraSearch"
+                            onclick="clearSearch('eraSearch', 'clearEraSearch', renderEras)"
+                            >×</span
+                        >
+                    </div>
+                    <div class="scroll-box" id="eraList"></div>
                 </div>
 
                 <div>
@@ -212,6 +213,12 @@
                             ><b id="statPlan">0</b>
                         </div>
                     </div>
+                    <select id="filterStatus" aria-label="Фильтр по статусу чтения" onchange="renderPins()">
+                        <option value="all" data-i18n="filterAll">Все статусы чтения</option>
+                        <option value="Прочитано" data-i18n="filterRead">✅ Прочитано</option>
+                        <option value="Читаю" data-i18n="filterReading">📖 Читаю</option>
+                        <option value="В планах" data-i18n="filterPlan">⏳ В планах</option>
+                    </select>
                     <div class="search-wrap">
                         <input
                             type="text"
@@ -227,12 +234,6 @@
                             >×</span
                         >
                     </div>
-                    <select id="filterStatus" aria-label="Фильтр по статусу чтения" onchange="renderPins()">
-                        <option value="all" data-i18n="filterAll">Все статусы чтения</option>
-                        <option value="Прочитано" data-i18n="filterRead">✅ Прочитано</option>
-                        <option value="Читаю" data-i18n="filterReading">📖 Читаю</option>
-                        <option value="В планах" data-i18n="filterPlan">⏳ В планах</option>
-                    </select>
                     <div class="scroll-box" id="pinsSideList" style="max-height: 130px"></div>
                     <label class="checkbox-row">
                         <input type="checkbox" id="toggleLabels" checked onchange="renderLabels()" />
@@ -399,6 +400,21 @@
                 <div class="form-group">
                     <label data-i18n="lblPinNotes">Заметки</label><textarea id="pinNotes" rows="3"></textarea>
                 </div>
+                <div class="form-group">
+                    <label data-i18n="lblWikiLink">Ссылка на статью (Fandom / Lexicanum)</label>
+                    <div class="link-input-row">
+                        <input type="url" id="pinLink" placeholder="https://fandom.com..." />
+                        <a
+                            id="pinLinkOpenBtn"
+                            class="btn wiki-open-btn"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-i18n-title="wikiArticleTitle"
+                            title="Открыть статью на Wiki"
+                            ><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a
+                        >
+                    </div>
+                </div>
                 <div class="modal-actions">
                     <button
                         class="btn btn-danger"
@@ -431,6 +447,21 @@
                 <div class="form-group">
                     <label data-i18n="lblFacColor">Цвет на карте</label
                     ><input type="color" id="facColorInput" class="color-picker-rect" value="#d97706" />
+                </div>
+                <div class="form-group">
+                    <label data-i18n="lblWikiLink">Ссылка на статью (Fandom / Lexicanum)</label>
+                    <div class="link-input-row">
+                        <input type="url" id="facLinkInput" placeholder="https://fandom.com..." />
+                        <a
+                            id="facLinkOpenBtn"
+                            class="btn wiki-open-btn"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-i18n-title="wikiArticleTitle"
+                            title="Открыть статью на Wiki"
+                            ><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a
+                        >
+                    </div>
                 </div>
                 <div class="modal-actions">
                     <button
@@ -466,7 +497,20 @@
                 <div class="form-group">
                     <label data-i18n="lblEraName">Название эпохи</label><input type="text" id="eraNameInput" />
                 </div>
+                <div class="form-group">
+                    <label data-i18n="lblEraYear">Время / период эпохи</label>
+                    <input type="text" id="eraYearInput" data-i18n-ph="eraYearPh" placeholder="Напр.: -2500 — 1 ИК" />
+                </div>
                 <div class="modal-actions">
+                    <button
+                        class="btn btn-danger"
+                        data-i18n="btnDelete"
+                        id="deleteEraBtn"
+                        onclick="confirmDeleteEra()"
+                        style="width: auto"
+                    >
+                        Удалить
+                    </button>
                     <div style="display: flex; gap: 8px; margin-left: auto">
                         <button class="btn" data-i18n="btnCancel" onclick="closeModal('eraModal')" style="width: auto">
                             Отмена

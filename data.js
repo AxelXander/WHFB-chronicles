@@ -6,9 +6,9 @@
 const MAP_IMAGE_SRC = 'map_base_hq.webp';
 
 const DEFAULT_ERAS = [
-    { id: 'era_legends', name: 'Время легенд (Раскол, Нагаш, Зигмар)' },
-    { id: 'era_karl', name: 'Эпоха Карла Франца' },
-    { id: 'era_endtimes', name: 'Конец Времён' },
+    { id: 'era_legends', name: 'Время легенд (Раскол, Нагаш, Зигмар)', year: '-4500 — 1 ИК' },
+    { id: 'era_karl', name: 'Эпоха Карла Франца', year: '2502 — 2519 ИК' },
+    { id: 'era_endtimes', name: 'Конец Времён', year: '2519 — 2528 ИК' },
 ];
 
 const DEFAULT_FACTIONS = [
@@ -21,9 +21,6 @@ const DEFAULT_FACTIONS = [
     { id: 'skaven', name: 'Скавены', color: '#84cc16' }, // кислотно-лаймовый (варп-камень)
     { id: 'chaos', name: 'Воины Хаоса', color: '#111827' }, // угольно-чёрный
     { id: 'greenskins', name: 'Орки и гоблины', color: '#4d7c0f' }, // тёмный оливково-болотный
-    { id: 'bretonnia', name: 'Бретонния', color: '#4f46e5' }, // королевский индиго
-    { id: 'lizardmen', name: 'Людоящеры', color: '#10b981' }, // нефритово-мятный
-    { id: 'cathay', name: 'Великий Катай', color: '#b45309' }, // терракотово-бронзовый
     { id: 'tombkings', name: 'Цари Гробниц', color: '#eab308' }, // чистое золото Неехары
     { id: 'vampires', name: 'Графы Вампиров', color: '#881337' }, // тёмный бордово-винный
 ];
@@ -78,12 +75,9 @@ const DEFAULT_PINS = [
 const DEFAULT_LABELS = [
     { id: 1, xPercent: 14.0, yPercent: 24.0, text: 'Наггарот', size: 15 },
     { id: 2, xPercent: 22.5, yPercent: 37.5, text: 'Ултуан', size: 15 },
-    { id: 3, xPercent: 20.0, yPercent: 65.0, text: 'Люстрия', size: 15 },
     { id: 4, xPercent: 49.0, yPercent: 38.0, text: 'Империя', size: 15 },
-    { id: 5, xPercent: 42.0, yPercent: 43.0, text: 'Бретонния', size: 14 },
     { id: 6, xPercent: 56.5, yPercent: 46.0, text: 'Краесветные горы', size: 13 },
     { id: 7, xPercent: 53.0, yPercent: 65.0, text: 'Неехара', size: 15 },
-    { id: 8, xPercent: 84.0, yPercent: 43.0, text: 'Великий Катай', size: 15 },
 ];
 
 // Миграция и нормализация старых данных (исправляет счётчики и привязку к эпохам при старте)
@@ -123,7 +117,7 @@ const state = {
     redoStack: [],
     editingPinId: null,
     editingFactionId: null,
-    editingEraMode: false,
+    editingEraId: null,
     editingLabelId: null,
     pendingCoords: null,
 };

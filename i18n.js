@@ -10,6 +10,12 @@ const I18N_DICT = {
         menuToggleTitle: 'Свернуть / развернуть меню',
         langSwitchTitle: 'Switch language to English',
         secEra: '1. Активная эпоха',
+        btnNewEra: '+ Новая',
+        eraSearchPh: 'Поиск эпохи...',
+        lblEraYear: 'Время / период эпохи',
+        eraYearPh: 'Напр.: -2500 — 1 ИК',
+        lblWikiLink: 'Ссылка на статью (Fandom / Lexicanum)',
+        wikiArticleTitle: 'Открыть статью на Wiki',
         btnAddEraTitle: 'Добавить эпоху',
         btnEditEraTitle: 'Переименовать эпоху',
         btnDelEraTitle: 'Удалить эпоху',
@@ -131,6 +137,12 @@ const I18N_DICT = {
         menuToggleTitle: 'Collapse / expand menu',
         langSwitchTitle: 'Переключить язык на русский',
         secEra: '1. Active Era',
+        btnNewEra: '+ New',
+        eraSearchPh: 'Search era...',
+        lblEraYear: 'Era time / period',
+        eraYearPh: 'e.g. -2500 — 1 IC',
+        lblWikiLink: 'Wiki article link (Fandom / Lexicanum)',
+        wikiArticleTitle: 'Open Wiki article',
         btnAddEraTitle: 'Add era',
         btnEditEraTitle: 'Rename era',
         btnDelEraTitle: 'Delete era',
@@ -254,6 +266,11 @@ const PRESETS_EN = {
         era_karl: 'Reign of Karl Franz',
         era_endtimes: 'The End Times',
     },
+    eraYears: {
+        era_legends: '-4500 — 1 IC',
+        era_karl: '2502 — 2519 IC',
+        era_endtimes: '2519 — 2528 IC',
+    },
     factions: {
         empire: 'The Empire',
         dwarfs: 'Dwarfs (Dawi)',
@@ -264,9 +281,6 @@ const PRESETS_EN = {
         skaven: 'Skaven',
         chaos: 'Warriors of Chaos',
         greenskins: 'Orcs & Goblins',
-        bretonnia: 'Bretonnia',
-        lizardmen: 'Lizardmen',
-        cathay: 'Grand Cathay',
         tombkings: 'Tomb Kings',
         vampires: 'Vampire Counts',
     },
@@ -295,12 +309,9 @@ const PRESETS_EN = {
     labels: {
         1: 'Naggaroth',
         2: 'Ulthuan',
-        3: 'Lustria',
         4: 'The Empire',
-        5: 'Bretonnia',
         6: 'Worlds Edge Mountains',
         7: 'Nehekhara',
-        8: 'Grand Cathay',
     },
 };
 
@@ -329,6 +340,7 @@ function getLocalizedPresets(lang) {
     const eras = DEFAULT_ERAS.map((e) => ({
         ...e,
         name: isEn && PRESETS_EN.eras[e.id] ? PRESETS_EN.eras[e.id] : e.name,
+        year: isEn && PRESETS_EN.eraYears[e.id] ? PRESETS_EN.eraYears[e.id] : e.year,
     }));
     const factions = DEFAULT_FACTIONS.map((f) => ({
         ...f,
@@ -421,6 +433,15 @@ function toggleLanguage() {
         const stdEn = targetPresets.eras.find((x) => x.id === e.id);
         if (stdRu && stdEn && (e.name === stdRu.name || e.name === 'Время легенд' || e.name === 'Time of Legends' || e.name === PRESETS_EN.eras[e.id])) {
             e.name = isMob && e.id === 'era_legends' ? (next === 'en' ? 'Time of Legends' : 'Время легенд') : stdEn.name;
+        }
+        if (e.year) {
+            if (stdRu && stdEn && (e.year === stdRu.year || e.year === PRESETS_EN.eraYears[e.id])) {
+                e.year = stdEn.year;
+            } else if (next === 'en') {
+                e.year = e.year.replace(/\bИК\b/g, 'IC');
+            } else {
+                e.year = e.year.replace(/\bIC\b/g, 'ИК');
+            }
         }
     });
 

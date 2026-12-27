@@ -237,78 +237,288 @@ function clearSearch(inputId, clearId, renderFn) {
     renderFn();
 }
 
-function renderEras() {
-    const sel = document.getElementById('activeEraSelect');
-    sel.innerHTML = '';
+let draggedEraIndex = null;
 
-    const allOpt = document.createElement('option');
-    allOpt.value = 'all';
-    allOpt.textContent = t('allErasOption');
-    if (state.activeEra === 'all') allOpt.selected = true;
-    sel.appendChild(allOpt);
+function updateEraSliderUI(rawVal = null) {
+    const slider = document.getElementById('eraRangeSlider');
+    const bubble = document.getElementById('eraSliderBubble');
+    if (!slider || !state.eras.length) return;
 
-    state.eras.forEach((era) => {
-        const opt = document.createElement('option');
-        opt.value = era.id;
-        opt.textContent = era.name;
-        if (era.id === state.activeEra) opt.selected = true;
-        sel.appendChild(opt);
+    const maxIdx = Math.max(0, state.eras.length - 1);
+    slider.max = maxIdx;
+    slider.disabled = maxIdx === 0;
+
+    let currentVal = rawVal !== null ? rawVal : state.eras.findIndex((e) => e.id === state.activeEra);
+    if (currentVal < 0) currentVal = 0;
+    slider.value = currentVal;
+
+    const pct = maxIdx > 0 ? (currentVal / maxIdx) * 100 : 100;
+    slider.style.setProperty('--slider-pct', pct + '%');
+
+    const listEl = document.getElementById('eraList');
+    if (listEl && rawVal !== null && listEl.scrollHeight > listEl.clientHeight) {
+        const maxScroll = listEl.scrollHeight - listEl.clientHeight;
+        listEl.scrollTop = (pct / 100) * maxScroll;
+    }
+
+    const snappedIdx = Math.min(maxIdx, Math.max(0, Math.round(currentVal)));
+    const era = state.eras[snappedIdx];
+    if (era) {
+        const yearPart = era.year ? ` • ${era.year}` : '';
+        const labelText = `${era.name}${yearPart}`;
+        if (typeof IS_MOBILE !== 'undefined' && IS_MOBILE) {
+            if (rawVal !== null) showToast(labelText);
+        } else if (bubble) {
+            bubble.textContent = labelText;
+        }
+    }
+}
+
+function initEraSliderEvents() {
+    const slider = document.getElementById('eraRangeSlider');
+    const bubble = document.getElementById('eraSliderBubble');
+    if (!slider || slider._bound) return;
+    slider._bound = true;
+
+    const isMob = typeof IS_MOBILE !== 'undefined' && IS_MOBILE;
+
+    const showBubble = () => {
+        if (!isMob && bubble) bubble.classList.add('visible');
+    };
+    const hideBubble = () => {
+        if (!isMob && bubble) bubble.classList.remove('visible');
+    };
+
+    slider.addEventListener('pointerdown', () => {
+        updateEraSliderUI(parseFloat(slider.value));
+        showBubble();
+    });
+    slider.addEventListener('input', () => {
+        const rawVal = parseFloat(slider.value);
+        const snappedIdx = Math.min(state.eras.length - 1, Math.max(0, Math.round(rawVal)));
+        const era = state.eras[snappedIdx];
+        updateEraSliderUI(rawVal);
+        showBubble();
+        if (era && era.id !== state.activeEra) {
+            selectEra(era.id, false);
+        }
+    });
+    const snapAndHide = () => {
+        updateEraSliderUI(null);
+        hideBubble();
+    };
+    ['pointerup', 'pointercancel', 'change', 'blur'].forEach((evt) => {
+        slider.addEventListener(evt, snapAndHide);
     });
 }
 
-function switchEra() {
-    state.activeEra = document.getElementById('activeEraSelect').value;
+function reorderEra(fromIdx, toIdx) {
+    if (fromIdx === null || toIdx === null || fromIdx === toIdx) return;
+    pushHistory();
+    const [moved] = state.eras.splice(fromIdx, 1);
+    state.eras.splice(toIdx, 0, moved);
+    saveState();
+    renderEras();
+}
+
+function renderEras() {
+    initEraSliderEvents();
+    const list = document.getElementById('eraList');
+    if (!list) return;
+    const query = (document.getElementById('eraSearch')?.value || '').toLowerCase();
+    list.innerHTML = '';
+
+    // 1. Строка «Все эпохи (обзор)»
+    if (!query || t('allErasOption').toLowerCase().includes(query)) {
+        const allItem = document.createElement('div');
+        allItem.className = 'list-item' + (state.activeEra === 'all' ? ' selected' : '');
+        allItem.innerHTML = `<div class="item-info"><span title="${escapeHtml(t('allErasOption'))}">${escapeHtml(t('allErasOption'))}</span></div>`;
+        allItem.onclick = () => selectEra('all');
+        list.appendChild(allItem);
+    }
+
+    // 2. Список хронологических эпох с Drag-and-Drop (мышь + тач) и карандашом
+    state.eras.forEach((era, idx) => {
+        if (query && !era.name.toLowerCase().includes(query) && !(era.year || '').toLowerCase().includes(query)) {
+            return;
+        }
+        const item = document.createElement('div');
+        item.className = 'list-item' + (state.activeEra === era.id ? ' selected' : '');
+        item.draggable = !query;
+        item.dataset.eraIdx = idx;
+
+        const yearBadge = era.year ? `<span class="era-item-meta">${escapeHtml(era.year)}</span>` : '';
+        item.innerHTML = `
+            <div class="item-info">
+                <span class="drag-handle" title="Перетащить для смены порядка">⋮⋮</span>
+                <span title="${escapeHtml(era.name)}">${escapeHtml(era.name)}</span>
+                ${yearBadge}
+            </div>
+            <div class="item-actions">
+                <span class="edit-btn" title="${escapeHtml(t('editBtnTitle'))}">✎</span>
+            </div>
+        `;
+
+        item.querySelector('.edit-btn').onclick = (e) => {
+            e.stopPropagation();
+            openEraModal(era);
+        };
+        item.onclick = () => selectEra(era.id);
+
+        // Drag-and-Drop для ПК (мышью)
+        item.addEventListener('dragstart', (e) => {
+            draggedEraIndex = idx;
+            item.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+        });
+        item.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (draggedEraIndex !== null && draggedEraIndex !== idx) {
+                item.classList.add('drag-over');
+            }
+        });
+        item.addEventListener('dragleave', () => {
+            item.classList.remove('drag-over');
+        });
+        item.addEventListener('drop', (e) => {
+            e.preventDefault();
+            item.classList.remove('drag-over');
+            const from = draggedEraIndex;
+            draggedEraIndex = null;
+            reorderEra(from, idx);
+        });
+        item.addEventListener('dragend', () => {
+            draggedEraIndex = null;
+            list.querySelectorAll('.list-item').forEach((el) => el.classList.remove('dragging', 'drag-over'));
+        });
+
+        // Touch Drag-and-Drop за ручку ⋮⋮ для смартфонов
+        const handle = item.querySelector('.drag-handle');
+        if (handle && !query) {
+            handle.addEventListener(
+                'touchstart',
+                (e) => {
+                    e.stopPropagation();
+                    draggedEraIndex = idx;
+                    item.classList.add('dragging');
+                },
+                { passive: true },
+            );
+            handle.addEventListener(
+                'touchmove',
+                (e) => {
+                    if (draggedEraIndex === null) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const touch = e.touches[0];
+                    const overEl = document.elementFromPoint(touch.clientX, touch.clientY)?.closest('#eraList .list-item');
+                    list.querySelectorAll('.list-item').forEach((el) => el.classList.remove('drag-over'));
+                    if (overEl && overEl.dataset.eraIdx !== undefined && parseInt(overEl.dataset.eraIdx, 10) !== draggedEraIndex) {
+                        overEl.classList.add('drag-over');
+                    }
+                },
+                { passive: false },
+            );
+            handle.addEventListener('touchend', (e) => {
+                if (draggedEraIndex === null) return;
+                e.stopPropagation();
+                const touch = e.changedTouches[0];
+                const overEl = document.elementFromPoint(touch.clientX, touch.clientY)?.closest('#eraList .list-item');
+                const from = draggedEraIndex;
+                draggedEraIndex = null;
+                list.querySelectorAll('.list-item').forEach((el) => el.classList.remove('dragging', 'drag-over'));
+                if (overEl && overEl.dataset.eraIdx !== undefined) {
+                    reorderEra(from, parseInt(overEl.dataset.eraIdx, 10));
+                }
+            });
+        }
+
+        list.appendChild(item);
+    });
+
+    updateEraSliderUI();
+}
+
+function selectEra(eraId, syncSlider = true) {
+    state.activeEra = eraId;
     localStorage.setItem('wh_active_era', state.activeEra);
 
     const isAll = state.activeEra === 'all';
-    document.getElementById('btnEditEra').disabled = isAll;
-    document.getElementById('btnDelEra').disabled = isAll;
     document.getElementById('modeFill').disabled = isAll;
     document.getElementById('btnClearPaint').disabled = isAll;
 
     if (isAll && state.mode === 'fill') setMode('view');
+    if (syncSlider) {
+        updateEraSliderUI();
+        renderEras();
+    } else {
+        document.querySelectorAll('#eraList .list-item').forEach((el) => {
+            const idxStr = el.dataset.eraIdx;
+            if (idxStr === undefined) {
+                el.classList.toggle('selected', state.activeEra === 'all');
+            } else {
+                const eraObj = state.eras[parseInt(idxStr, 10)];
+                el.classList.toggle('selected', Boolean(eraObj && eraObj.id === state.activeEra));
+            }
+        });
+    }
+
     renderVectorProvinces();
     renderPins();
     renderLabels();
 }
 
-function openEraModal(isEdit) {
-    state.editingEraMode = isEdit;
-    const era = state.eras.find((e) => e.id === state.activeEra);
-    document.getElementById('eraModalTitle').textContent = isEdit ? t('modalEraTitleEdit') : t('modalEraTitleNew');
-    document.getElementById('eraNameInput').value = isEdit && era ? era.name : '';
+function switchEra() {
+    selectEra(state.activeEra);
+}
+
+function openEraModal(era = null) {
+    state.editingEraId = era ? era.id : null;
+    document.getElementById('eraModalTitle').textContent = era ? t('modalEraTitleEdit') : t('modalEraTitleNew');
+    document.getElementById('eraNameInput').value = era ? era.name : '';
+    document.getElementById('eraYearInput').value = era && era.year ? era.year : '';
+    const delBtn = document.getElementById('deleteEraBtn');
+    if (delBtn) delBtn.style.display = era ? 'block' : 'none';
     document.getElementById('eraModal').style.display = 'flex';
     if (!IS_MOBILE) document.getElementById('eraNameInput').focus();
 }
 
 function saveEra() {
     const name = document.getElementById('eraNameInput').value.trim();
+    const year = document.getElementById('eraYearInput').value.trim();
     if (!name) return;
-    if (state.editingEraMode) {
-        const era = state.eras.find((e) => e.id === state.activeEra);
-        if (era) era.name = name;
+    pushHistory();
+    if (state.editingEraId) {
+        const era = state.eras.find((e) => e.id === state.editingEraId);
+        if (era) {
+            era.name = name;
+            era.year = year;
+        }
     } else {
         const id = 'era_' + Date.now();
-        state.eras.push({ id, name });
+        state.eras.push({ id, name, year });
         state.activeEra = id;
     }
     saveState();
     renderEras();
-    switchEra();
+    selectEra(state.activeEra);
     closeModal('eraModal');
 }
 
 function confirmDeleteEra() {
+    const targetId = state.editingEraId || state.activeEra;
     if (state.eras.length <= 1) return showToast(t('toastLastEra'));
-    const era = state.eras.find((e) => e.id === state.activeEra);
+    const era = state.eras.find((e) => e.id === targetId);
+    if (!era) return;
     openConfirm(t('confirmDelEra', { name: era.name }), () => {
         pushHistory();
-        delete state.eraProvinces[state.activeEra];
-        state.eras = state.eras.filter((e) => e.id !== state.activeEra);
-        state.activeEra = state.eras[0].id;
+        delete state.eraProvinces[targetId];
+        state.eras = state.eras.filter((e) => e.id !== targetId);
+        if (state.activeEra === targetId) state.activeEra = state.eras[0].id;
         saveState();
+        closeModal('eraModal');
         renderEras();
-        switchEra();
+        selectEra(state.activeEra);
         showToast(t('toastEraDeleted'));
     });
 }
@@ -478,9 +688,13 @@ function renderFactions() {
         select.appendChild(opt);
         if (query && !f.name.toLowerCase().includes(query)) return;
 
+        const wikiSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
+        const wikiIcon = f.link
+            ? `<a href="${escapeHtml(f.link)}" target="_blank" rel="noopener noreferrer" class="wiki-badge-link" title="${escapeHtml(t('wikiArticleTitle'))}" onclick="event.stopPropagation()">${wikiSvg}</a>`
+            : '';
         const item = document.createElement('div');
         item.className = 'list-item' + (state.selectedFaction === f.id ? ' selected' : '');
-        item.innerHTML = `<div class="item-info"><div class="color-dot" style="background:${escapeHtml(f.color)}"></div><span title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span></div><div class="item-actions"><span class="edit-btn" title="Редактировать">✎</span></div>`;
+        item.innerHTML = `<div class="item-info"><div class="color-dot" style="background:${escapeHtml(f.color)}"></div><span title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span></div><div class="item-actions">${wikiIcon}<span class="edit-btn" title="Редактировать">✎</span></div>`;
         item.querySelector('.edit-btn').onclick = (e) => {
             e.stopPropagation();
             openFactionModal(f);
@@ -495,11 +709,26 @@ function renderFactions() {
     });
 }
 
+function syncWikiButton(inputId, btnId) {
+    const inp = document.getElementById(inputId);
+    const btn = document.getElementById(btnId);
+    if (!inp || !btn) return;
+    const val = inp.value.trim();
+    btn.href = val || '#';
+    btn.style.display = val ? 'inline-flex' : 'none';
+}
+
 function openFactionModal(faction = null) {
     state.editingFactionId = faction ? faction.id : null;
     document.getElementById('factionModalTitle').textContent = faction ? t('modalFacTitleEdit') : t('modalFacTitleNew');
     document.getElementById('facNameInput').value = faction ? faction.name : '';
     document.getElementById('facColorInput').value = faction ? faction.color : '#d97706';
+    const facLinkInp = document.getElementById('facLinkInput');
+    if (facLinkInp) {
+        facLinkInp.value = faction && faction.link ? faction.link : '';
+        facLinkInp.oninput = () => syncWikiButton('facLinkInput', 'facLinkOpenBtn');
+        syncWikiButton('facLinkInput', 'facLinkOpenBtn');
+    }
     document.getElementById('deleteFactionBtn').style.display = faction ? 'block' : 'none';
     document.getElementById('factionModal').style.display = 'flex';
     if (!IS_MOBILE) document.getElementById('facNameInput').focus();
@@ -508,15 +737,17 @@ function openFactionModal(faction = null) {
 function saveFaction() {
     const name = document.getElementById('facNameInput').value.trim();
     const color = document.getElementById('facColorInput').value;
+    const link = (document.getElementById('facLinkInput')?.value || '').trim();
     if (!name) return;
     const isEdit = Boolean(state.editingFactionId);
     if (isEdit) {
         const fac = state.factions.find((f) => f.id === state.editingFactionId);
         fac.name = name;
         fac.color = color;
+        fac.link = link;
     } else {
         const id = 'fac_' + Date.now();
-        state.factions.push({ id, name, color });
+        state.factions.push({ id, name, color, link });
         state.selectedFaction = id;
     }
     saveState();
@@ -829,20 +1060,30 @@ function renderPins() {
 }
 
 function renderPinsList() {
+    const scrollEl = document.querySelector('.controls-scroll');
     const box = document.getElementById('pinsSideList');
+    const prevScrollTop = scrollEl ? scrollEl.scrollTop : 0;
+    const prevHeight = box ? box.offsetHeight : 0;
+
     box.innerHTML = '';
     const q = document.getElementById('pinSearch').value.toLowerCase();
     const statusFilter = document.getElementById('filterStatus').value;
+    const langCode = typeof currentLang !== 'undefined' ? currentLang : 'ru';
+    const sortedPins = [...state.pins].sort((a, b) => a.name.localeCompare(b.name, langCode));
 
-    state.pins.forEach((pin) => {
+    sortedPins.forEach((pin) => {
         if (state.activeEra !== 'all' && !(pin.eras || []).includes(state.activeEra)) return;
         if (statusFilter !== 'all' && pin.status !== statusFilter) return;
         if (q && !pin.name.toLowerCase().includes(q) && !(pin.book || '').toLowerCase().includes(q)) return;
 
         const fac = state.factions.find((f) => f.id === pin.faction) || state.factions[0];
+        const wikiSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
+        const wikiIcon = pin.link
+            ? `<a href="${escapeHtml(pin.link)}" target="_blank" rel="noopener noreferrer" class="wiki-badge-link" title="${escapeHtml(t('wikiArticleTitle'))}" onclick="event.stopPropagation()">${wikiSvg}</a>`
+            : '';
         const item = document.createElement('div');
         item.className = 'list-item';
-        item.innerHTML = `<div class="item-info"><div class="color-dot" style="background:${escapeHtml(fac.color)}"></div><span title="Найти на карте">${escapeHtml(pin.name)}</span></div><div class="item-actions"><span class="edit-btn" title="Редактировать">✎</span></div>`;
+        item.innerHTML = `<div class="item-info"><div class="color-dot" style="background:${escapeHtml(fac.color)}"></div><span title="Найти на карте">${escapeHtml(pin.name)}</span></div><div class="item-actions">${wikiIcon}<span class="edit-btn" title="Редактировать">✎</span></div>`;
         item.querySelector('.edit-btn').onclick = (e) => {
             e.stopPropagation();
             openEditPinModal(pin);
@@ -854,6 +1095,20 @@ function renderPinsList() {
         box.appendChild(item);
     });
     box.style.display = box.children.length ? 'flex' : 'none';
+    if (scrollEl) {
+        const newHeight = box.offsetHeight;
+        const delta = prevHeight - newHeight;
+        const curExtra = scrollEl._extraPad || 0;
+        const nextExtra = Math.max(0, curExtra + delta);
+        scrollEl._extraPad = nextExtra;
+        if (nextExtra > 0 && prevScrollTop > 0) {
+            scrollEl.style.paddingBottom = `calc(max(16px, env(safe-area-inset-bottom)) + ${nextExtra}px)`;
+        } else {
+            scrollEl._extraPad = 0;
+            scrollEl.style.paddingBottom = '';
+        }
+        scrollEl.scrollTop = prevScrollTop;
+    }
 }
 
 function focusOnPin(pin) {
@@ -891,6 +1146,12 @@ function openNewPinModal(xPercent, yPercent) {
     document.getElementById('pinBook').value = '';
     document.getElementById('pinStatus').value = 'Прочитано';
     document.getElementById('pinNotes').value = '';
+    const newPinLink = document.getElementById('pinLink');
+    if (newPinLink) {
+        newPinLink.value = '';
+        newPinLink.oninput = () => syncWikiButton('pinLink', 'pinLinkOpenBtn');
+        syncWikiButton('pinLink', 'pinLinkOpenBtn');
+    }
     const defEra = state.activeEra === 'all' ? [state.eras[0].id] : [state.activeEra];
     renderPinErasChecklist(defEra);
     document.getElementById('deletePinBtn').style.display = 'none';
@@ -906,6 +1167,12 @@ function openEditPinModal(pin) {
     document.getElementById('pinBook').value = pin.book;
     document.getElementById('pinStatus').value = pin.status;
     document.getElementById('pinNotes').value = pin.notes;
+    const editPinLink = document.getElementById('pinLink');
+    if (editPinLink) {
+        editPinLink.value = pin.link || '';
+        editPinLink.oninput = () => syncWikiButton('pinLink', 'pinLinkOpenBtn');
+        syncWikiButton('pinLink', 'pinLinkOpenBtn');
+    }
     renderPinErasChecklist(pin.eras || [state.eras[0].id]);
     document.getElementById('deletePinBtn').style.display = 'block';
     document.getElementById('pinModal').style.display = 'flex';
@@ -925,6 +1192,7 @@ function savePin() {
         eras: checkedEras,
         status: document.getElementById('pinStatus').value,
         notes: document.getElementById('pinNotes').value.trim(),
+        link: (document.getElementById('pinLink')?.value || '').trim(),
     };
     const isEditPin = Boolean(state.editingPinId);
     if (isEditPin) {
@@ -1376,12 +1644,12 @@ mapContainer.addEventListener(
             } else if (state.mode === 'fill') {
                 if (state.activeEra === 'all') return showToast(t('toastSelectEraForFill'));
                 if (state.fillAction === 'add' && !state.selectedFaction) {
-                    showToast(t('toastSelectFacMob'));
                     if (sidebarEl) {
                         sidebarEl.classList.add('open');
                         const sb = document.getElementById('statusBar');
                         if (sb) sb.style.display = 'none';
                     }
+                    setTimeout(() => showToast(t('toastSelectFacMob')), 40);
                     return;
                 }
                 pendingPaintTarget = { x: t.clientX, y: t.clientY };
