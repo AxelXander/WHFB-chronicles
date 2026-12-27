@@ -498,6 +498,12 @@ function saveEra() {
         const id = 'era_' + Date.now();
         state.eras.push({ id, name, year });
         state.activeEra = id;
+        const eraSearchEl = document.getElementById('eraSearch');
+        if (eraSearchEl && eraSearchEl.value) {
+            eraSearchEl.value = '';
+            const clr = document.getElementById('clearEraSearch');
+            if (clr) clr.style.display = 'none';
+        }
     }
     saveState();
     renderEras();
@@ -766,6 +772,12 @@ function saveFaction() {
         const id = 'fac_' + Date.now();
         state.factions.push({ id, name, color, link });
         state.selectedFaction = id;
+        const facSearchEl = document.getElementById('factionSearch');
+        if (facSearchEl && facSearchEl.value) {
+            facSearchEl.value = '';
+            const clr = document.getElementById('clearFacSearch');
+            if (clr) clr.style.display = 'none';
+        }
     }
     saveState();
     renderFactions();
@@ -1469,6 +1481,14 @@ window.addEventListener('resize', () => {
     prevViewportH = newH;
     updateTransform();
 });
+
+if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', () => {
+        if (window.visualViewport.height >= window.innerHeight * 0.9) {
+            window.scrollTo(0, 0);
+        }
+    });
+}
 
 function zoomByFactor(factor) {
     if (IS_MOBILE && sidebarEl && sidebarEl.classList.contains('open')) {
