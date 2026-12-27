@@ -52,19 +52,6 @@
                         <span data-i18n="secEra">1. Активная эпоха</span>
                         <button class="btn btn-sm" data-i18n="btnNewEra" onclick="openEraModal(null)">+ Новая</button>
                     </div>
-                    <div class="era-slider-wrap" id="eraSliderWrap">
-                        <div class="era-slider-bubble" id="eraSliderBubble"></div>
-                        <input
-                            type="range"
-                            id="eraRangeSlider"
-                            class="era-slider"
-                            min="0"
-                            max="2"
-                            step="0.01"
-                            value="0"
-                            aria-label="Ползунок эпох"
-                        />
-                    </div>
                     <div class="search-wrap">
                         <input
                             type="text"
@@ -81,6 +68,19 @@
                         >
                     </div>
                     <div class="scroll-box" id="eraList"></div>
+                    <div class="era-slider-wrap" id="eraSliderWrap">
+                        <div class="era-slider-bubble" id="eraSliderBubble"></div>
+                        <input
+                            type="range"
+                            id="eraRangeSlider"
+                            class="era-slider"
+                            min="0"
+                            max="2"
+                            step="0.01"
+                            value="0"
+                            aria-label="Ползунок эпох"
+                        />
+                    </div>
                 </div>
 
                 <div>
