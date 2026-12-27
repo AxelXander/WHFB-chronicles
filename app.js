@@ -1063,7 +1063,7 @@ function renderPinsList() {
     const scrollEl = document.querySelector('.controls-scroll');
     const box = document.getElementById('pinsSideList');
     const prevScrollTop = scrollEl ? scrollEl.scrollTop : 0;
-    const prevHeight = box ? box.offsetHeight : 0;
+    const prevScrollHeight = scrollEl ? scrollEl.scrollHeight : 0;
 
     box.innerHTML = '';
     const q = document.getElementById('pinSearch').value.toLowerCase();
@@ -1096,8 +1096,7 @@ function renderPinsList() {
     });
     box.style.display = box.children.length ? 'flex' : 'none';
     if (scrollEl) {
-        const newHeight = box.offsetHeight;
-        const delta = prevHeight - newHeight;
+        const delta = prevScrollHeight - scrollEl.scrollHeight;
         const curExtra = scrollEl._extraPad || 0;
         const nextExtra = Math.max(0, curExtra + delta);
         scrollEl._extraPad = nextExtra;
