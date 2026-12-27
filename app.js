@@ -1650,8 +1650,25 @@ let lastTouchX = 0,
 mapContainer.addEventListener(
     'touchstart',
     (e) => {
-        if (isAnyOverlayOpen() || isModalCooldown() || isTouchOnUIButton(e.target)) return;
+        if (isAnyOverlayOpen() || isTouchOnUIButton(e.target)) return;
         const mapTouches = Array.from(e.touches).filter((t) => t.identifier !== joyTouchId);
+        if (
+            mapTouches.length === 1 &&
+            state.mode === 'fill' &&
+            state.activeEra !== 'all' &&
+            state.fillAction === 'add' &&
+            !state.selectedFaction &&
+            !justClosedSidebar
+        ) {
+            if (sidebarEl) {
+                sidebarEl.classList.add('open');
+                const sb = document.getElementById('statusBar');
+                if (sb) sb.style.display = 'none';
+            }
+            showToast(t('toastSelectFacMob'));
+            return;
+        }
+        if (isModalCooldown()) return;
 
         if (mapTouches.length === 1) {
             const t = mapTouches[0];
