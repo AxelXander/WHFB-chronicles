@@ -807,7 +807,7 @@ canvas {
     padding: 8px 14px;
     border-radius: 8px;
     font-size: 13px;
-    z-index: 2000;
+    z-index: 2500;
     box-shadow: 0 5px 15px rgba(0, 0, 0, 0.85);
     display: none;
 }
@@ -1103,7 +1103,14 @@ body.is-mobile .stats-bar {
     font-size: 10px;
 }
 
-/* Увеличиваем высоту полей и селектов на телефоне для удобного нажатия пальцем */
+/* Увеличиваем высоту и шрифт (16px) всех полей на телефоне, чтобы iOS не зумил интерфейс */
+body.is-mobile select,
+body.is-mobile input[type='text'],
+body.is-mobile input[type='url'],
+body.is-mobile input[type='number'],
+body.is-mobile textarea {
+    font-size: 16px;
+}
 body.is-mobile select,
 body.is-mobile .search-wrap,
 body.is-mobile .search-wrap input {
@@ -1162,11 +1169,6 @@ body.is-mobile .modal {
     max-width: 90vw;
     padding: 12px 14px;
     max-height: 82dvh;
-}
-body.is-mobile .modal input,
-body.is-mobile .modal select,
-body.is-mobile .modal textarea {
-    font-size: 16px;
 }
 body.is-mobile .author-footer {
     font-size: 10px;

@@ -545,7 +545,7 @@ function applyProvinceAction(provId, isSingleClick = false) {
                 strokeHistorySaved = true;
             }
             delete map[provId];
-            renderVectorProvinces();
+            renderVectorProvinces(provId);
         }
         return;
     }
@@ -565,7 +565,7 @@ function applyProvinceAction(provId, isSingleClick = false) {
             strokeHistorySaved = true;
         }
         map[provId] = state.selectedFaction;
-        renderVectorProvinces();
+        renderVectorProvinces(provId);
     }
 }
 
@@ -630,7 +630,41 @@ function initProvincesLayer(w, h) {
     renderVectorProvinces();
 }
 
-function renderVectorProvinces() {
+function styleSingleProvince(provId, eraMap, shouldDim, svg, selSvg) {
+    const el = document.getElementById('svg_' + provId);
+    if (!el) return;
+    const facId = eraMap[provId];
+    const fac = facId ? state.factions.find((f) => f.id === facId) : null;
+
+    if (!fac) {
+        el.style.fill = '';
+        el.style.stroke = '';
+        el.style.strokeOpacity = '';
+        el.style.strokeWidth = '';
+        el.style.filter = 'none';
+        if (el.parentNode !== svg) svg.appendChild(el);
+    } else {
+        const isSelected = state.selectedFaction === fac.id;
+        el.style.fill = fac.color;
+        if (isSelected) {
+            el.style.fillOpacity = '0.58';
+            el.style.stroke = '#fff7cc';
+            el.style.strokeOpacity = '0.9';
+            el.style.strokeWidth = '1.5';
+            el.style.filter = `drop-shadow(0 0 4px #fff3b0) drop-shadow(0 0 8px ${fac.color})`;
+            if (selSvg && el.parentNode !== selSvg) selSvg.appendChild(el);
+        } else {
+            el.style.fillOpacity = shouldDim ? '0.24' : '0.54';
+            el.style.stroke = fac.color;
+            el.style.strokeOpacity = shouldDim ? '0.24' : '0.54';
+            el.style.strokeWidth = '0.4';
+            el.style.filter = 'none';
+            if (el.parentNode !== svg) svg.appendChild(el);
+        }
+    }
+}
+
+function renderVectorProvinces(onlyProvId = null) {
     const svg = document.getElementById('provincesLayer');
     const selSvg = document.getElementById('selectedProvinceLayer');
     if (!svg || typeof VECTOR_PROVINCES === 'undefined') return;
@@ -638,38 +672,13 @@ function renderVectorProvinces() {
         state.activeEra !== 'all' && state.eraProvinces[state.activeEra] ? state.eraProvinces[state.activeEra] : {};
     const shouldDim = document.getElementById('dimOthers').checked && state.selectedFaction;
 
-    VECTOR_PROVINCES.forEach((prov) => {
-        const el = document.getElementById('svg_' + prov.id);
-        if (!el) return;
-        const facId = eraMap[prov.id];
-        const fac = facId ? state.factions.find((f) => f.id === facId) : null;
+    if (onlyProvId) {
+        styleSingleProvince(onlyProvId, eraMap, shouldDim, svg, selSvg);
+        return;
+    }
 
-        if (!fac) {
-            el.style.fill = '';
-            el.style.stroke = '';
-            el.style.strokeOpacity = '';
-            el.style.strokeWidth = '';
-            el.style.filter = 'none';
-            if (el.parentNode !== svg) svg.appendChild(el);
-        } else {
-            const isSelected = state.selectedFaction === fac.id;
-            el.style.fill = fac.color;
-            if (isSelected) {
-                el.style.fillOpacity = '0.58';
-                el.style.stroke = '#fff7cc'; // цвет обводки
-                el.style.strokeOpacity = '0.9'; // прозрачность линии подсветки границ выбранной фракции (от 0.1 до 1.0)
-                el.style.strokeWidth = '1.5'; // толщина линии подсветки границ выбранной фракции (по дефолту 2.0)
-                el.style.filter = `drop-shadow(0 0 4px #fff3b0) drop-shadow(0 0 8px ${fac.color})`; // радиус размытия свечения (по дефолту 4px и 8px)
-                if (selSvg && el.parentNode !== selSvg) selSvg.appendChild(el);
-            } else {
-                el.style.fillOpacity = shouldDim ? '0.24' : '0.54';
-                el.style.stroke = fac.color;
-                el.style.strokeOpacity = shouldDim ? '0.24' : '0.54';
-                el.style.strokeWidth = '0.4';
-                el.style.filter = 'none';
-                if (el.parentNode !== svg) svg.appendChild(el);
-            }
-        }
+    VECTOR_PROVINCES.forEach((prov) => {
+        styleSingleProvince(prov.id, eraMap, shouldDim, svg, selSvg);
     });
 }
 
@@ -709,13 +718,21 @@ function renderFactions() {
     });
 }
 
+function normalizeWikiUrl(raw) {
+    const val = (raw || '').trim();
+    if (!val) return '';
+    if (/^(javascript|data|vbscript):/i.test(val)) return '';
+    if (!/^https?:\/\//i.test(val)) return 'https://' + val;
+    return val;
+}
+
 function syncWikiButton(inputId, btnId) {
     const inp = document.getElementById(inputId);
     const btn = document.getElementById(btnId);
     if (!inp || !btn) return;
-    const val = inp.value.trim();
-    btn.href = val || '#';
-    btn.style.display = val ? 'inline-flex' : 'none';
+    const norm = normalizeWikiUrl(inp.value);
+    btn.href = norm || '#';
+    btn.style.display = norm ? 'inline-flex' : 'none';
 }
 
 function openFactionModal(faction = null) {
@@ -737,7 +754,7 @@ function openFactionModal(faction = null) {
 function saveFaction() {
     const name = document.getElementById('facNameInput').value.trim();
     const color = document.getElementById('facColorInput').value;
-    const link = (document.getElementById('facLinkInput')?.value || '').trim();
+    const link = normalizeWikiUrl(document.getElementById('facLinkInput')?.value || '');
     if (!name) return;
     const isEdit = Boolean(state.editingFactionId);
     if (isEdit) {
@@ -1191,7 +1208,7 @@ function savePin() {
         eras: checkedEras,
         status: document.getElementById('pinStatus').value,
         notes: document.getElementById('pinNotes').value.trim(),
-        link: (document.getElementById('pinLink')?.value || '').trim(),
+        link: normalizeWikiUrl(document.getElementById('pinLink')?.value || ''),
     };
     const isEditPin = Boolean(state.editingPinId);
     if (isEditPin) {
@@ -1350,6 +1367,7 @@ function importData(event) {
     reader.onload = async (e) => {
         try {
             const d = JSON.parse(e.target.result);
+            pushHistory();
             if (d.eras) state.eras = d.eras;
             if (d.factions) state.factions = d.factions;
             migrateDefaultFactionColors();
@@ -1494,6 +1512,8 @@ if (mobileMenuBtn && sidebarEl) {
         e.stopPropagation();
         hideToast();
         if (IS_MOBILE) {
+            if (document.activeElement) document.activeElement.blur();
+            window.scrollTo(0, 0);
             const isOpen = sidebarEl.classList.toggle('open');
             const sb = document.getElementById('statusBar');
             if (sb) sb.style.display = isOpen ? 'none' : '';
@@ -1507,6 +1527,8 @@ if (mobileMenuBtn && sidebarEl) {
             if (sidebarEl.classList.contains('open')) {
                 if (isTouchOnUIButton(e.target)) return;
                 e.stopPropagation();
+                if (document.activeElement) document.activeElement.blur();
+                window.scrollTo(0, 0);
                 sidebarEl.classList.remove('open');
                 justClosedSidebar = true;
                 setTimeout(() => {
