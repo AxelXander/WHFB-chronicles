@@ -13,7 +13,7 @@ const I18N_DICT = {
         btnNewEra: '+ Новая',
         eraSearchPh: 'Поиск эпохи...',
         lblEraYear: 'Время / период эпохи',
-        eraYearPh: 'Напр.: -2500 — 1 ИК',
+        eraYearPh: 'Напр.: 2502-2519 ИК',
         lblWikiLink: 'Ссылка на статью (Fandom / Lexicanum)',
         wikiArticleTitle: 'Открыть статью на Wiki',
         btnAddEraTitle: 'Добавить эпоху',
@@ -140,7 +140,7 @@ const I18N_DICT = {
         btnNewEra: '+ New',
         eraSearchPh: 'Search era...',
         lblEraYear: 'Era time / period',
-        eraYearPh: 'e.g. -2500 — 1 IC',
+        eraYearPh: 'e.g. 2502-2519 IC',
         lblWikiLink: 'Wiki article link (Fandom / Lexicanum)',
         wikiArticleTitle: 'Open Wiki article',
         btnAddEraTitle: 'Add era',
@@ -261,15 +261,15 @@ const I18N_DICT = {
 
 const PRESETS_EN = {
     eras: {
-        era_legends: 'Time of Legends (The Sundering, Nagash, Sigmar)',
+        era_legends: 'Time of Legends',
         era_legends_mob: 'Time of Legends',
         era_karl: 'Reign of Karl Franz',
         era_endtimes: 'The End Times',
     },
     eraYears: {
-        era_legends: '-4500 — 1 IC',
-        era_karl: '2502 — 2519 IC',
-        era_endtimes: '2519 — 2528 IC',
+        era_legends: 'before 1 IC',
+        era_karl: '2502-2519 IC',
+        era_endtimes: '2519-2528 IC',
     },
     factions: {
         empire: 'The Empire',

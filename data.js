@@ -6,9 +6,9 @@
 const MAP_IMAGE_SRC = 'map_base_hq.webp';
 
 const DEFAULT_ERAS = [
-    { id: 'era_legends', name: 'Время легенд (Раскол, Нагаш, Зигмар)', year: '-4500 — 1 ИК' },
-    { id: 'era_karl', name: 'Эпоха Карла Франца', year: '2502 — 2519 ИК' },
-    { id: 'era_endtimes', name: 'Конец Времён', year: '2519 — 2528 ИК' },
+    { id: 'era_legends', name: 'Время легенд', year: 'до 1 ИК' },
+    { id: 'era_karl', name: 'Эпоха Карла Франца', year: '2502-2519 ИК' },
+    { id: 'era_endtimes', name: 'Конец Времён', year: '2519-2528 ИК' },
 ];
 
 const DEFAULT_FACTIONS = [
