@@ -1239,19 +1239,21 @@ body.is-mobile .stats-bar {
     font-size: 10px;
 }
 
-/* Увеличиваем высоту и шрифт (16px) всех полей на телефоне, чтобы iOS не зумил интерфейс */
+/* Компактный шрифт 12.5px в меню и 16px в модалках на телефоне */
 body.is-mobile select,
-body.is-mobile input[type='text'],
-body.is-mobile input[type='url'],
-body.is-mobile input[type='number'],
-body.is-mobile textarea {
+body.is-mobile .search-wrap input {
+    font-size: 12.5px;
+}
+body.is-mobile .modal input,
+body.is-mobile .modal select,
+body.is-mobile .modal textarea {
     font-size: 16px;
 }
 body.is-mobile select,
 body.is-mobile .search-wrap,
 body.is-mobile .search-wrap input {
-    height: 36px;
-    min-height: 36px;
+    height: 34px;
+    min-height: 34px;
 }
 body.is-mobile .scroll-box {
     max-height: 125px;
