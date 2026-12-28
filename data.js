@@ -3,7 +3,7 @@
  * Author: AxelXander (https://github.com/AxelXander/WHFB-chronicles)
  * All rights to the UI, map compilation, and source code belong to the author.
  * ============================================================================ */
-const MAP_IMAGE_SRC = 'map_base_hq.webp';
+const MAP_IMAGE_SRC = 'img/map_base_hq.webp';
 
 const DEFAULT_ERAS = [
     { id: 'era_legends', name: 'Время легенд', year: 'до 1 ИК' },
@@ -173,21 +173,27 @@ function openDB() {
     return cachedDbPromise;
 }
 
+const DATA_SCHEMA_VERSION = 2;
+
 function dbPut(key, val) {
+    let ok = false;
     idbWriteChain = idbWriteChain
         .then(async () => {
             const db = await openDB();
             return new Promise((resolve, reject) => {
                 const tx = db.transaction('storage', 'readwrite');
                 tx.objectStore('storage').put(val, key);
-                tx.oncomplete = () => resolve();
+                tx.oncomplete = () => {
+                    ok = true;
+                    resolve();
+                };
                 tx.onerror = () => reject(tx.error);
             });
         })
         .catch((err) => {
             console.warn('IndexedDB write skipped:', err);
         });
-    return idbWriteChain;
+    return idbWriteChain.then(() => ok);
 }
 
 async function dbGet(key) {
@@ -215,17 +221,27 @@ async function loadMapFromDB() {
 
 async function loadLayersFromDB() {
     const ep = await dbGet('eraProvinces');
-    if (ep && Object.keys(ep).length) {
+    const idbSavedAt = Number(await dbGet('eraProvincesSavedAt')) || 0;
+    const lsBackup = safeJsonParse('wh_era_provinces_backup', null, (v) => v && typeof v === 'object');
+    const rawBackupAt = Number(localStorage.getItem('wh_era_provinces_backup_at')) || 0;
+    const lsBackupAt = rawBackupAt || (idbSavedAt === 0 ? Number(localStorage.getItem('wh_saved_at')) || 0 : 0);
+
+    const hasIdb = ep && typeof ep === 'object' && Object.keys(ep).length > 0;
+    const hasLs = lsBackup && typeof lsBackup === 'object' && Object.keys(lsBackup).length > 0;
+
+    if (hasIdb && hasLs) {
+        state.eraProvinces = lsBackupAt > idbSavedAt ? lsBackup : ep;
+    } else if (hasIdb) {
         state.eraProvinces = ep;
-    } else {
-        const lsBackup = safeJsonParse('wh_era_provinces_backup', null, (v) => v && typeof v === 'object');
-        if (lsBackup) state.eraProvinces = lsBackup;
+    } else if (hasLs) {
+        state.eraProvinces = lsBackup;
     }
 }
 
 function getExportPayload() {
     const raw = JSON.stringify(
         {
+            schemaVersion: DATA_SCHEMA_VERSION,
             savedAt: Date.now(),
             eras: state.eras,
             factions: state.factions,
@@ -254,31 +270,73 @@ function getExportPayload() {
 }
 
 let saveTimer = null;
+let quotaWarned = false;
 
-async function saveState() {
-    localStorage.setItem('wh_eras', JSON.stringify(state.eras));
-    localStorage.setItem('wh_active_era', state.activeEra);
-    localStorage.setItem('wh_factions', JSON.stringify(state.factions));
-    localStorage.setItem('wh_pins', JSON.stringify(state.pins));
-    localStorage.setItem('wh_labels', JSON.stringify(state.labels));
-
+function safeLocalStorageSet(key, value) {
     try {
-        localStorage.setItem('wh_era_provinces_backup', JSON.stringify(state.eraProvinces));
-    } catch (e) {}
-    await dbPut('eraProvinces', state.eraProvinces);
+        localStorage.setItem(key, value);
+        return true;
+    } catch (e) {
+        console.warn('localStorage write failed:', key, e);
+        return false;
+    }
 }
 
-async function linkAutoSaveFile() {
-    if (window.location.protocol.startsWith('http')) {
-        await saveState();
-        showToast(t('toastAutoSaveOk'));
-        return;
+let lastWebHideSaveAt = 0;
+
+async function saveState() {
+    const savedAt = Date.now();
+    const w = {
+        schema: safeLocalStorageSet('wh_schema_version', String(DATA_SCHEMA_VERSION)),
+        eras: safeLocalStorageSet('wh_eras', JSON.stringify(state.eras)),
+        activeEra: safeLocalStorageSet('wh_active_era', state.activeEra),
+        factions: safeLocalStorageSet('wh_factions', JSON.stringify(state.factions)),
+        pins: safeLocalStorageSet('wh_pins', JSON.stringify(state.pins)),
+        labels: safeLocalStorageSet('wh_labels', JSON.stringify(state.labels)),
+    };
+    const coreDataOk = Boolean(w.eras && w.factions && w.pins && w.labels);
+    if (w.eras && w.factions && w.pins && w.labels) {
+        safeLocalStorageSet('wh_saved_at', String(savedAt));
     }
-    showToast(t('toastAutoSaveExe'));
+
+    const backupOk = safeLocalStorageSet('wh_era_provinces_backup', JSON.stringify(state.eraProvinces));
+    if (backupOk) {
+        safeLocalStorageSet('wh_era_provinces_backup_at', String(savedAt));
+    }
+    const idbOk = await dbPut('eraProvinces', state.eraProvinces);
+    if (idbOk) {
+        await dbPut('eraProvincesSavedAt', savedAt);
+    }
+
+    if (coreDataOk && (backupOk || idbOk)) {
+        quotaWarned = false;
+    } else if (!quotaWarned) {
+        quotaWarned = true;
+        showToast(typeof t === 'function' ? t('toastStorageFull') || 'Внимание: память браузера переполнена, сделайте экспорт JSON!' : 'Память браузера переполнена, сделайте экспорт JSON!');
+    }
+}
+
+function flushWebSaveOnHide() {
+    const now = Date.now();
+    if (now - lastWebHideSaveAt < 500) return;
+    lastWebHideSaveAt = now;
+    saveState();
+}
+window.addEventListener('pagehide', flushWebSaveOnHide);
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+        flushWebSaveOnHide();
+    }
+});
+
+async function linkAutoSaveFile() {
+    await saveState();
+    showToast(t('toastAutoSaveOk'));
 }
 
 function showToast(msg) {
     const box = document.getElementById('toastBox');
+    if (!box) return;
     box.textContent = msg;
     box.style.display = 'flex';
     clearTimeout(box._timer);

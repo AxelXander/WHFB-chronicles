@@ -1240,10 +1240,10 @@ body.is-mobile .stats-bar {
     font-size: 10px;
 }
 
-/* Компактный шрифт 12.5px в меню и 16px в модалках на телефоне */
+/* На телефоне поля ввода и меню — 16px, чтобы iOS не зумил при фокусе */
 body.is-mobile select,
 body.is-mobile .search-wrap input {
-    font-size: 12.5px;
+    font-size: 16px;
 }
 body.is-mobile .search-wrap input {
     padding-top: 7px;
@@ -1361,14 +1361,6 @@ body.is-mobile .mob-bottom-actions {
     grid-template-columns: 1fr 1fr;
     gap: 6px;
     margin-top: 2px;
-}
-.help-modal-body {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    font-size: 12.5px;
-    line-height: 1.45;
-    color: var(--text-main);
 }
 .help-row {
     display: flex;

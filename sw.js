@@ -3,7 +3,7 @@
  * Author: AxelXander (https://github.com/AxelXander/WHFB-chronicles)
  * All rights to the UI, map compilation, and source code belong to the author.
  * ============================================================================ */
-const CACHE_NAME = 'warhammer-chronicles-v33';
+const CACHE_NAME = 'warhammer-chronicles-v38';
 const ASSETS = [
     './',
     './index.html',
@@ -13,22 +13,28 @@ const ASSETS = [
     './tools.js',
     './provinces.js',
     './app.js',
-    './logo_hammer.png',
-    './map_base_mob.webp',
-    './borders_baked_mob.webp',
+    './img/logo_hammer.png',
+    './img/map_base_mob.webp',
+    './img/borders_baked_mob.webp',
+    './img/map_base_hq.webp',
+    './img/borders_baked_2x.webp',
     './manifest.json',
-    './icon-192.png',
-    './icon-512.png',
-    'https://fonts.googleapis.com/css2?family=Lora:wght@700&family=Yeseva+One&display=swap',
+    './pwa/icon-192.png',
+    './pwa/icon-512.png',
+    './pwa/icon-maskable-192.png',
+    './pwa/icon-maskable-512.png',
 ];
+
+const OPTIONAL_ASSETS = ['https://fonts.googleapis.com/css2?family=Lora:wght@700&family=Yeseva+One&display=swap'];
 
 self.addEventListener('install', (e) => {
     e.waitUntil(
-        caches
-            .open(CACHE_NAME)
-            .then((cache) => Promise.allSettled(ASSETS.map((url) => cache.add(url).catch(() => {}))))
-            .then(() => self.skipWaiting()),
+        caches.open(CACHE_NAME).then(async (cache) => {
+            await cache.addAll(ASSETS);
+            await Promise.all(OPTIONAL_ASSETS.map((u) => cache.add(u).catch(() => {})));
+        }),
     );
+    self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
@@ -39,18 +45,12 @@ self.addEventListener('activate', (e) => {
 });
 
 function fetchWithTimeout(req, ms) {
-    return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('timeout')), ms);
-        fetch(req)
-            .then((res) => {
-                clearTimeout(timer);
-                resolve(res);
-            })
-            .catch((err) => {
-                clearTimeout(timer);
-                reject(err);
-            });
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = setTimeout(() => {
+        if (controller) controller.abort();
+    }, ms);
+    const opts = controller ? { signal: controller.signal } : {};
+    return fetch(req, opts).finally(() => clearTimeout(timer));
 }
 
 self.addEventListener('fetch', (e) => {
@@ -70,7 +70,15 @@ self.addEventListener('fetch', (e) => {
                     }
                     return resp;
                 })
-                .catch(() => caches.match(e.request, { ignoreSearch: true })),
+                .catch(async () => {
+                    const cached = await caches.match(e.request, { ignoreSearch: true });
+                    if (cached) return cached;
+                    if (e.request.mode === 'navigate') {
+                        const fallback = await caches.match('./index.html', { ignoreSearch: true });
+                        if (fallback) return fallback;
+                    }
+                    return new Response('', { status: 504, statusText: 'Offline' });
+                }),
         );
         return;
     }
@@ -90,12 +98,7 @@ self.addEventListener('fetch', (e) => {
                     }
                     return resp;
                 })
-                .catch(() => {
-                    if (e.request.mode === 'navigate') {
-                        return caches.match('./index.html', { ignoreSearch: true });
-                    }
-                    return new Response('', { status: 504, statusText: 'Offline' });
-                });
+                .catch(() => new Response('', { status: 504, statusText: 'Offline' }));
         }),
     );
 });

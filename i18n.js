@@ -133,6 +133,8 @@ const I18N_DICT = {
         confirmClearPaint: 'Очистить заливку текущей эпохи?',
         toastPaintCleared: 'Заливка текущей эпохи очищена',
         toastEnterPinName: 'Введите имя персонажа или события',
+        toastEnterEraName: 'Введите название эпохи',
+        toastStorageFull: 'Память браузера переполнена, сделайте экспорт JSON!',
         toastSelectOneEra: 'Выберите хотя бы одну эпоху',
         toastPinUpdated: 'Флажок обновлён',
         toastPinAdded: 'Флажок добавлен',
@@ -145,7 +147,9 @@ const I18N_DICT = {
         toastLabelDeleted: 'Подпись удалена',
         toastJsonLoaded: 'Файл настроек загружен',
         toastJsonError: 'Ошибка при чтении файла',
-        toastAutoSaveOk: 'Автосохранение уже работает автоматически в warhammer_chronicles_auto.json',
+        toastNewerSchema: 'Файл создан в более новой версии программы!',
+        toastPartialImport: 'Файл неполный: в нём только активная эпоха. Закраска остальных эпох сохранена локально.',
+        toastAutoSaveOk: 'Данные сохранены в браузере. Для переноса на другое устройство — «Скачать файл настроек (бэкап)».',
         toastAutoSaveExe:
             'Запустите программу через «Летопись Старого Света.exe», чтобы включить автосохранение в файл.',
         toastUndone: 'Действие отменено',
@@ -286,7 +290,9 @@ const I18N_DICT = {
         toastLabelPosSaved: 'Label position saved',
         confirmClearPaint: 'Clear all painted regions for the current era?',
         toastPaintCleared: 'Current era paint cleared',
-        toastEnterPinName: 'Enter a character or event name',
+        toastEnterPinName: 'Enter character or event name',
+        toastEnterEraName: 'Enter era name',
+        toastStorageFull: 'Browser storage is full, please export JSON!',
         toastSelectOneEra: 'Select at least one era',
         toastPinUpdated: 'Pin updated',
         toastPinAdded: 'Pin added',
@@ -299,7 +305,9 @@ const I18N_DICT = {
         toastLabelDeleted: 'Label deleted',
         toastJsonLoaded: 'Settings file loaded',
         toastJsonError: 'Error reading file',
-        toastAutoSaveOk: 'Autosave is active in warhammer_chronicles_auto.json',
+        toastNewerSchema: 'File was created in a newer version of the app!',
+        toastPartialImport: 'This file is partial: only the active era is inside. Other eras are kept locally.',
+        toastAutoSaveOk: 'Saved in this browser. To move to another device, use "Download Backup (JSON)".',
         toastAutoSaveExe: 'Launch via "Летопись Старого Света.exe" to enable file autosave.',
         toastUndone: 'Action undone',
         toastRedone: 'Action redone',
@@ -450,8 +458,12 @@ function applyStaticTranslations() {
 
 function setLanguage(lang, applyPresetData = false) {
     currentLang = lang === 'en' ? 'en' : 'ru';
-    localStorage.setItem('wh_lang', currentLang);
-    localStorage.setItem('wh_lang_chosen', '1');
+    try {
+        localStorage.setItem('wh_lang', currentLang);
+        localStorage.setItem('wh_lang_chosen', '1');
+    } catch (e) {
+        console.warn('localStorage write skipped on language switch:', e);
+    }
 
     if (applyPresetData && typeof state !== 'undefined') {
         const presets = getLocalizedPresets(currentLang);

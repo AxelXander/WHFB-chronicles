@@ -84,7 +84,7 @@ async function init() {
 
     const bordersEl = document.getElementById('bordersOverlay');
     if (bordersEl) {
-        bordersEl.src = IS_MOBILE ? 'borders_baked_mob.webp' : 'borders_baked_2x.webp';
+        bordersEl.src = IS_MOBILE ? 'img/borders_baked_mob.webp' : 'img/borders_baked_2x.webp';
     }
 
     if (IS_MOBILE) {
@@ -105,8 +105,9 @@ async function init() {
     img.onload = () => setupCanvases(img);
     img.onerror = () => {
         document.getElementById('statusBar').textContent = t('mapNotFound');
+        showToast(t('mapNotFound'));
     };
-    const activeMapSrc = IS_MOBILE ? 'map_base_mob.webp' : MAP_IMAGE_SRC;
+    const activeMapSrc = IS_MOBILE ? 'img/map_base_mob.webp' : MAP_IMAGE_SRC;
     img.src = activeMapSrc;
 }
 
@@ -292,21 +293,32 @@ function initEraSliderEvents() {
         if (!isMob && bubble) bubble.classList.remove('visible');
     };
 
+    let sliderRafScheduled = false;
+    let pendingSliderVal = null;
+
     slider.addEventListener('pointerdown', () => {
         updateEraSliderUI(parseFloat(slider.value));
         showBubble();
     });
     slider.addEventListener('input', () => {
-        const rawVal = parseFloat(slider.value);
-        const snappedIdx = Math.min(state.eras.length - 1, Math.max(0, Math.round(rawVal)));
-        const era = state.eras[snappedIdx];
-        updateEraSliderUI(rawVal);
+        pendingSliderVal = parseFloat(slider.value);
+        updateEraSliderUI(pendingSliderVal);
         showBubble();
-        if (era && era.id !== state.activeEra) {
-            selectEra(era.id, false);
+        if (!sliderRafScheduled) {
+            sliderRafScheduled = true;
+            requestAnimationFrame(() => {
+                sliderRafScheduled = false;
+                if (pendingSliderVal === null) return;
+                const snappedIdx = Math.min(state.eras.length - 1, Math.max(0, Math.round(pendingSliderVal)));
+                const era = state.eras[snappedIdx];
+                if (era && era.id !== state.activeEra) {
+                    selectEra(era.id, false);
+                }
+            });
         }
     });
     const snapAndHide = () => {
+        pendingSliderVal = null;
         updateEraSliderUI(null);
         hideBubble();
     };
@@ -444,7 +456,6 @@ function renderEras() {
 
 function selectEra(eraId, syncSlider = true) {
     state.activeEra = eraId;
-    localStorage.setItem('wh_active_era', state.activeEra);
 
     const isAll = state.activeEra === 'all';
     document.getElementById('modeFill').disabled = isAll;
@@ -469,6 +480,9 @@ function selectEra(eraId, syncSlider = true) {
     renderVectorProvinces();
     renderPins();
     renderLabels();
+    if (typeof safeLocalStorageSet === 'function') {
+        safeLocalStorageSet('wh_active_era', state.activeEra);
+    }
 }
 
 function switchEra() {
@@ -487,9 +501,13 @@ function openEraModal(era = null) {
 }
 
 function saveEra() {
-    const name = document.getElementById('eraNameInput').value.trim();
+    const inp = document.getElementById('eraNameInput');
+    const name = inp.value.trim();
     const year = document.getElementById('eraYearInput').value.trim();
-    if (!name) return;
+    if (!name) {
+        inp.focus();
+        return showToast(typeof t === 'function' ? t('toastEnterEraName') || 'Введите название эпохи' : 'Введите название эпохи');
+    }
     pushHistory();
     if (state.editingEraId) {
         const era = state.eras.find((e) => e.id === state.editingEraId);
@@ -889,7 +907,8 @@ function clampPan() {
 
     const isDesktopSidebarOpen =
         (typeof IS_MOBILE === 'undefined' || !IS_MOBILE) && !document.body.classList.contains('sidebar-collapsed');
-    const sidebarPad = isDesktopSidebarOpen ? 385 : 0;
+    const sidebarPad = isDesktopSidebarOpen ? 378 : 0;
+
 
     if (mw <= vw) {
         const minX = Math.min((vw - mw) / 2, vw - mw - marginX);
@@ -1466,10 +1485,14 @@ function openEditLabelModal(lbl) {
 }
 
 function saveLabel() {
-    const text = document.getElementById('labelTextInput').value.trim();
+    const inp = document.getElementById('labelTextInput');
+    const text = inp.value.trim();
     const size = parseInt(document.getElementById('labelSizeInput').value) || 14;
 
-    if (!text) return showToast(t('toastEnterLabel'));
+    if (!text) {
+        inp.focus();
+        return showToast(t('toastEnterLabel'));
+    }
     pushHistory();
     const isEditLabel = Boolean(state.editingLabelId);
     if (isEditLabel) {
@@ -1516,6 +1539,10 @@ function importData(event) {
         try {
             const d = JSON.parse(e.target.result);
             if (!d || typeof d !== 'object') throw new Error('Invalid JSON');
+            if (Number(d.schemaVersion) > DATA_SCHEMA_VERSION) {
+                showToast(t('toastNewerSchema'));
+                return;
+            }
             pushHistory();
             if (Array.isArray(d.eras) && d.eras.length) {
                 state.eras = d.eras.filter((x) => x && x.id && x.name);
@@ -1549,7 +1576,9 @@ function importData(event) {
             if (Array.isArray(d.labels)) {
                 state.labels = d.labels.filter((l) => l && l.text);
             }
-            if (d.eraProvinces && typeof d.eraProvinces === 'object' && !Array.isArray(d.eraProvinces)) {
+            if (d.partial) {
+                showToast(t('toastPartialImport'));
+            } else if (d.eraProvinces && typeof d.eraProvinces === 'object' && !Array.isArray(d.eraProvinces)) {
                 state.eraProvinces = d.eraProvinces;
             } else {
                 state.eraProvinces = {};
@@ -1893,11 +1922,12 @@ function updateJoystickPos(touch) {
     joyDY = dy / maxR;
 }
 
+const modalOverlays = Array.from(document.querySelectorAll('.modal-overlay'));
+
 function isAnyOverlayOpen() {
     if (sidebarEl && sidebarEl.classList.contains('open')) return true;
-    const modals = document.querySelectorAll('.modal-overlay');
-    for (let i = 0; i < modals.length; i++) {
-        if (modals[i].style.display === 'flex') return true;
+    for (let i = 0; i < modalOverlays.length; i++) {
+        if (modalOverlays[i].style.display === 'flex') return true;
     }
     return false;
 }
