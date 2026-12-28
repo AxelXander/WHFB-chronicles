@@ -1033,28 +1033,6 @@ body:not(.is-mobile) .sidebar {
 body:not(.is-mobile).sidebar-collapsed .sidebar {
     transform: translateX(-102%);
 }
-.help-fab {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: fixed;
-    top: 7px;
-    left: 48px;
-    z-index: 1200;
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
-    background: rgba(38, 32, 25, 0.94);
-    border: 1px solid var(--gold-bright);
-    color: var(--gold-bright);
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.75);
-}
-.help-fab:hover {
-    background: #42382c;
-}
 .help-modal-body {
     display: flex;
     flex-direction: column;
@@ -1364,14 +1342,17 @@ body.is-mobile .mob-br {
 .help-fab:active {
     background: #4d3e2a;
 }
-.mob-help-btn {
+.mob-bottom-actions {
     display: none;
 }
-body.is-mobile .help-fab {
+body.is-mobile .help-fab,
+body.is-mobile .lang-fab {
     display: none;
 }
-body.is-mobile .mob-help-btn {
-    display: inline-block;
+body.is-mobile .mob-bottom-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
     margin-top: 2px;
 }
 .help-modal-body {

@@ -32,7 +32,7 @@
         <link rel="icon" type="image/png" href="logo_hammer.png" />
         <link rel="preload" as="image" href="borders_baked_mob.webp" media="(max-width: 900px)" fetchpriority="high" />
         <link rel="preload" as="image" href="borders_baked_2x.webp" media="(min-width: 901px)" fetchpriority="high" />
-        <link rel="stylesheet" href="style.css?v=3.9" />
+        <link rel="stylesheet" href="style.css?v=4.3" />
         <meta name="color-scheme" content="dark" />
         <meta name="darkreader-lock" />
     </head>
@@ -287,13 +287,12 @@
                         />
                     </div>
                 </div>
-                <button
-                    class="btn mob-help-btn"
-                    onclick="openHelpModal()"
-                    data-i18n="helpBtnTitle"
-                >
-                    Справка и управление
-                </button>
+                <div class="mob-bottom-actions">
+                    <button class="btn" onclick="openHelpModal()" data-i18n="btnHelpShort">Справка</button>
+                    <button class="btn" id="mobLangBtn" onclick="toggleLanguage()" data-i18n="btnLangShort">
+                        Язык: RU
+                    </button>
+                </div>
                 <div class="author-footer">
                     <span data-i18n="footerTitle">Летопись Старого Света</span> •
                     <a href="https://github.com/AxelXander/WHFB-chronicles" target="_blank" rel="noopener"
