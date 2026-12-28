@@ -80,17 +80,29 @@ const DEFAULT_LABELS = [
     { id: 7, xPercent: 53.0, yPercent: 65.0, text: 'Неехара', size: 15 },
 ];
 
+function safeJsonParse(key, fallback, validator) {
+    try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        if (validator && !validator(parsed)) return fallback;
+        return parsed;
+    } catch (e) {
+        console.warn('Corrupted localStorage key:', key, e);
+        return fallback;
+    }
+}
+
 // Миграция и нормализация старых данных (исправляет счётчики и привязку к эпохам при старте)
 function normalizeLoadedData() {
-    let eras = JSON.parse(localStorage.getItem('wh_eras')) || DEFAULT_ERAS;
-    if (!Array.isArray(eras) || !eras.length) eras = DEFAULT_ERAS;
+    let eras = safeJsonParse('wh_eras', DEFAULT_ERAS, (v) => Array.isArray(v) && v.length > 0);
 
     let activeEra = localStorage.getItem('wh_active_era') || eras[0].id;
     if (activeEra !== 'all' && !eras.some((e) => e.id === activeEra)) {
         activeEra = eras[0].id;
     }
 
-    let pins = JSON.parse(localStorage.getItem('wh_pins')) || DEFAULT_PINS;
+    let pins = safeJsonParse('wh_pins', DEFAULT_PINS, (v) => Array.isArray(v));
     pins = pins.map((p) => {
         let pinEras = Array.isArray(p.eras) ? p.eras : p.era ? [p.era] : [eras[0].id];
         pinEras = pinEras.filter((id) => eras.some((e) => e.id === id));
@@ -109,10 +121,10 @@ const state = {
     fillAction: 'add',
     eras: initNorm.eras,
     activeEra: initNorm.activeEra,
-    factions: JSON.parse(localStorage.getItem('wh_factions')) || DEFAULT_FACTIONS,
+    factions: safeJsonParse('wh_factions', DEFAULT_FACTIONS, (v) => Array.isArray(v) && v.length > 0),
     selectedFaction: null,
     pins: initNorm.pins,
-    labels: JSON.parse(localStorage.getItem('wh_labels')) || DEFAULT_LABELS,
+    labels: safeJsonParse('wh_labels', DEFAULT_LABELS, (v) => Array.isArray(v)),
     history: [],
     redoStack: [],
     editingPinId: null,
@@ -122,38 +134,75 @@ const state = {
     pendingCoords: null,
 };
 
+let cachedDbPromise = null;
+let idbWriteChain = Promise.resolve();
+
 function openDB() {
-    return new Promise((resolve, reject) => {
-        const req = indexedDB.open('WarhammerChroniclesDB', 2);
-        req.onupgradeneeded = () => {
-            const db = req.result;
-            if (!db.objectStoreNames.contains('storage')) {
-                db.createObjectStore('storage');
-            }
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
+    if (cachedDbPromise) return cachedDbPromise;
+    cachedDbPromise = new Promise((resolve, reject) => {
+        try {
+            if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB unavailable'));
+            const req = indexedDB.open('WarhammerChroniclesDB', 2);
+            req.onupgradeneeded = () => {
+                const db = req.result;
+                if (!db.objectStoreNames.contains('storage')) {
+                    db.createObjectStore('storage');
+                }
+            };
+            req.onsuccess = () => {
+                const db = req.result;
+                db.onversionchange = () => {
+                    db.close();
+                    cachedDbPromise = null;
+                };
+                resolve(db);
+            };
+            req.onerror = () => {
+                cachedDbPromise = null;
+                reject(req.error);
+            };
+            req.onblocked = () => {
+                cachedDbPromise = null;
+                reject(new Error('IndexedDB blocked'));
+            };
+        } catch (err) {
+            cachedDbPromise = null;
+            reject(err);
+        }
     });
+    return cachedDbPromise;
 }
 
-async function dbPut(key, val) {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-        const tx = db.transaction('storage', 'readwrite');
-        tx.objectStore('storage').put(val, key);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-    });
+function dbPut(key, val) {
+    idbWriteChain = idbWriteChain
+        .then(async () => {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction('storage', 'readwrite');
+                tx.objectStore('storage').put(val, key);
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        })
+        .catch((err) => {
+            console.warn('IndexedDB write skipped:', err);
+        });
+    return idbWriteChain;
 }
 
 async function dbGet(key) {
-    const db = await openDB();
-    return new Promise((resolve) => {
-        const tx = db.transaction('storage', 'readonly');
-        const req = tx.objectStore('storage').get(key);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-    });
+    try {
+        const db = await openDB();
+        return await new Promise((resolve) => {
+            const tx = db.transaction('storage', 'readonly');
+            const req = tx.objectStore('storage').get(key);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+        });
+    } catch (err) {
+        console.warn('IndexedDB read fallback:', err);
+        return null;
+    }
 }
 
 async function saveMapToDB(dataUrl) {
@@ -169,18 +218,15 @@ async function loadLayersFromDB() {
     if (ep && Object.keys(ep).length) {
         state.eraProvinces = ep;
     } else {
-        const lsBackup = localStorage.getItem('wh_era_provinces_backup');
-        if (lsBackup) {
-            try {
-                state.eraProvinces = JSON.parse(lsBackup);
-            } catch (e) {}
-        }
+        const lsBackup = safeJsonParse('wh_era_provinces_backup', null, (v) => v && typeof v === 'object');
+        if (lsBackup) state.eraProvinces = lsBackup;
     }
 }
 
 function getExportPayload() {
     const raw = JSON.stringify(
         {
+            savedAt: Date.now(),
             eras: state.eras,
             factions: state.factions,
             pins: state.pins,

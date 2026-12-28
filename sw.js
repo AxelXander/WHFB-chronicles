@@ -3,7 +3,7 @@
  * Author: AxelXander (https://github.com/AxelXander/WHFB-chronicles)
  * All rights to the UI, map compilation, and source code belong to the author.
  * ============================================================================ */
-const CACHE_NAME = 'warhammer-chronicles-v25';
+const CACHE_NAME = 'warhammer-chronicles-v33';
 const ASSETS = [
     './',
     './index.html',
@@ -23,8 +23,12 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-    e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
-    self.skipWaiting();
+    e.waitUntil(
+        caches
+            .open(CACHE_NAME)
+            .then((cache) => Promise.allSettled(ASSETS.map((url) => cache.add(url).catch(() => {}))))
+            .then(() => self.skipWaiting()),
+    );
 });
 
 self.addEventListener('activate', (e) => {
@@ -74,17 +78,24 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
         caches.match(e.request, { ignoreSearch: true }).then((cached) => {
             if (cached) return cached;
-            return fetch(e.request).then((resp) => {
-                if (
-                    resp &&
-                    resp.ok &&
-                    (e.request.url.startsWith('https://fonts.gstatic.com') || url.pathname.endsWith('.webp'))
-                ) {
-                    const copy = resp.clone();
-                    caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
-                }
-                return resp;
-            });
+            return fetch(e.request)
+                .then((resp) => {
+                    if (
+                        resp &&
+                        resp.ok &&
+                        (e.request.url.startsWith('https://fonts.gstatic.com') || url.pathname.endsWith('.webp'))
+                    ) {
+                        const copy = resp.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
+                    }
+                    return resp;
+                })
+                .catch(() => {
+                    if (e.request.mode === 'navigate') {
+                        return caches.match('./index.html', { ignoreSearch: true });
+                    }
+                    return new Response('', { status: 504, statusText: 'Offline' });
+                });
         }),
     );
 });

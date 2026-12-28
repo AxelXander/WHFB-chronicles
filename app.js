@@ -21,7 +21,10 @@ let dragOffsetX = 0,
 
 const mapContainer = document.getElementById('mapContainer');
 const mapWrapper = document.getElementById('mapWrapper');
-const IS_MOBILE = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+const IS_MOBILE =
+    window.matchMedia('(pointer: coarse)').matches &&
+    (Math.min(window.innerWidth, window.innerHeight) <= 950 ||
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
 if (IS_MOBILE) document.body.classList.add('is-mobile');
 
 function migrateDefaultFactionColors() {
@@ -615,8 +618,15 @@ function initProvincesLayer(w, h) {
             }
         };
 
-        path.onmouseenter = () => {
+        path.onmouseenter = (e) => {
             if (state.mode === 'fill') {
+                if (isPaintingProvinces && (e.buttons & 1) === 0) {
+                    isPaintingProvinces = false;
+                    if (strokeHistorySaved) {
+                        saveState();
+                        strokeHistorySaved = false;
+                    }
+                }
                 const selSvg = document.getElementById('selectedProvinceLayer');
                 if (selSvg && path.parentNode !== selSvg) selSvg.appendChild(path);
                 if (isPaintingProvinces) applyProvinceAction(prov.id, false);
@@ -1009,6 +1019,25 @@ window.addEventListener('mouseup', () => {
                 draggedItem.el.classList.contains('pin') ? t('toastPinPosSaved') : t('toastLabelPosSaved'),
             );
         }
+        draggedItem = null;
+        isDragArmed = false;
+    }
+});
+
+window.addEventListener('blur', () => {
+    isPanning = false;
+    mapContainer.classList.remove('panning');
+    if (isPaintingProvinces) {
+        isPaintingProvinces = false;
+        if (strokeHistorySaved) {
+            saveState();
+            strokeHistorySaved = false;
+        }
+    }
+    clearTimeout(dragHoldTimer);
+    if (draggedItem) {
+        draggedItem.el.classList.remove('highlight');
+        draggedItem.el.style.opacity = '';
         draggedItem = null;
         isDragArmed = false;
     }
@@ -1498,7 +1527,11 @@ function importData(event) {
             if (Array.isArray(d.factions) && d.factions.length) {
                 state.factions = d.factions
                     .filter((f) => f && f.id && f.name)
-                    .map((f) => ({ ...f, color: f.color || '#d97706', link: normalizeWikiUrl(f.link || '') }));
+                    .map((f) => ({
+                        ...f,
+                        color: /^#[0-9a-fA-F]{6}$/.test(f.color || '') ? f.color : '#d97706',
+                        link: normalizeWikiUrl(f.link || ''),
+                    }));
             }
             if (!state.factions.length) state.factions = [...DEFAULT_FACTIONS];
             migrateDefaultFactionColors();
@@ -1506,7 +1539,9 @@ function importData(event) {
                 state.pins = d.pins
                     .filter((p) => p && p.name)
                     .map((p) => {
-                        let pinEras = Array.isArray(p.eras) ? p.eras.filter((eid) => state.eras.some((x) => x.id === eid)) : [];
+                        let pinEras = Array.isArray(p.eras)
+                            ? p.eras.filter((eid) => state.eras.some((x) => x.id === eid))
+                            : [];
                         if (!pinEras.length) pinEras = [state.eras[0].id];
                         return { ...p, eras: pinEras, link: normalizeWikiUrl(p.link || '') };
                     });
@@ -1514,13 +1549,19 @@ function importData(event) {
             if (Array.isArray(d.labels)) {
                 state.labels = d.labels.filter((l) => l && l.text);
             }
-            if (d.eraProvinces && typeof d.eraProvinces === 'object') {
+            if (d.eraProvinces && typeof d.eraProvinces === 'object' && !Array.isArray(d.eraProvinces)) {
                 state.eraProvinces = d.eraProvinces;
+            } else {
+                state.eraProvinces = {};
             }
-            await saveState();
             renderEras();
             renderFactions();
             switchEra();
+            try {
+                await saveState();
+            } catch (saveErr) {
+                console.warn('Storage write warning after import:', saveErr);
+            }
             showToast(t('toastJsonLoaded'));
         } catch (err) {
             showToast(t('toastJsonError'));
@@ -1856,7 +1897,7 @@ function isAnyOverlayOpen() {
     if (sidebarEl && sidebarEl.classList.contains('open')) return true;
     const modals = document.querySelectorAll('.modal-overlay');
     for (let i = 0; i < modals.length; i++) {
-        if (window.getComputedStyle(modals[i]).display !== 'none') return true;
+        if (modals[i].style.display === 'flex') return true;
     }
     return false;
 }
@@ -2089,7 +2130,13 @@ mapContainer.addEventListener('touchend', (e) => {
         draggedItem = null;
         isDragArmed = false;
     }
-    if (mapTouches.length === 0) {
+    if (mapTouches.length === 1) {
+        const rem = mapTouches[0];
+        lastTouchX = rem.clientX;
+        lastTouchY = rem.clientY;
+        touchStartDist = 0;
+        if (state.mode === 'view') isTouchPanning = true;
+    } else if (mapTouches.length === 0) {
         isTouchPanning = false;
         isTouchPainting = false;
         touchStartDist = 0;

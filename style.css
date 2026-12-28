@@ -745,6 +745,7 @@ canvas {
     padding: 16px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.9);
     max-height: 86vh;
+    max-height: 86dvh;
     overflow-y: auto;
 }
 .modal h2 {
