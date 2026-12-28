@@ -1244,6 +1244,10 @@ body.is-mobile select,
 body.is-mobile .search-wrap input {
     font-size: 12.5px;
 }
+body.is-mobile .search-wrap input {
+    padding-top: 7px;
+    padding-bottom: 5px;
+}
 body.is-mobile .modal input,
 body.is-mobile .modal select,
 body.is-mobile .modal textarea {
