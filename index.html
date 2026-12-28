@@ -38,6 +38,7 @@
     </head>
     <body>
         <button id="mobileMenuToggle" class="mobile-menu-btn" title="Свернуть / развернуть меню">☰</button>
+        <button id="helpBtn" class="help-fab" onclick="openHelpModal()" data-i18n-title="helpBtnTitle" title="Справка и управление">?</button>
         <button id="langToggleBtn" class="lang-fab" onclick="toggleLanguage()" title="Switch language">RU</button>
 
         <div class="sidebar">
@@ -196,7 +197,18 @@
                 </div>
 
                 <div>
-                    <div class="section-title"><span data-i18n="secPins">4. Флажки и хроника</span></div>
+                    <div class="section-title">
+                        <span data-i18n="secPins">4. Флажки и хроника</span>
+                        <button
+                            class="btn btn-sm"
+                            id="resetPinFiltersBtn"
+                            data-i18n="btnResetFilters"
+                            onclick="resetPinFilters()"
+                            style="display: none"
+                        >
+                            Сбросить
+                        </button>
+                    </div>
                     <div class="stats-bar" id="readingStats">
                         <div class="stat-col">
                             <span class="stat-lbl"
@@ -458,8 +470,11 @@
                     <label data-i18n="lblFacName">Название фракции</label><input type="text" id="facNameInput" />
                 </div>
                 <div class="form-group">
-                    <label data-i18n="lblFacColor">Цвет на карте</label
-                    ><input type="color" id="facColorInput" class="color-picker-rect" value="#d97706" />
+                    <label data-i18n="lblFacColor">Цвет на карте</label>
+                    <div class="fac-color-row">
+                        <input type="color" id="facColorInput" class="color-picker-rect" value="#d97706" />
+                        <div id="facTerritoryInfo" class="fac-territory-stat"></div>
+                    </div>
                 </div>
                 <div class="form-group">
                     <label data-i18n="lblWikiLink">Ссылка на статью (Fandom / Lexicanum)</label>
@@ -586,6 +601,66 @@
             </div>
         </div>
 
+        <!-- Модалка: Просмотр карточки события (режим Обзор) -->
+        <div class="modal-overlay" id="pinViewModal">
+            <div class="modal">
+                <div class="pin-view-header">
+                    <h2 id="pinViewTitle">Событие</h2>
+                    <div class="pin-view-header-actions">
+                        <button
+                            class="btn btn-sm pin-view-edit-icon"
+                            id="pinViewEditBtn"
+                            data-i18n-title="editBtnTitle"
+                            title="Редактировать"
+                        >
+                            <span class="flip-pen">✎</span>
+                        </button>
+                        <button
+                            class="btn btn-sm pin-view-close-icon"
+                            onclick="closeModal('pinViewModal')"
+                            data-i18n-title="btnClose"
+                            title="Закрыть"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                </div>
+                <div class="pin-view-meta">
+                    <span id="pinViewFaction" class="pin-view-badge"></span>
+                    <span id="pinViewStatus" class="pin-view-status"></span>
+                </div>
+                <div id="pinViewBook" class="pin-view-row"></div>
+                <div id="pinViewEras" class="pin-view-row"></div>
+                <div id="pinViewNotes" class="pin-view-notes"></div>
+                <a
+                    id="pinViewWikiBtn"
+                    class="btn pin-view-wiki"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-i18n="wikiArticleTitle"
+                    >Открыть статью на Wiki</a
+                >
+            </div>
+        </div>
+
+        <!-- Модалка: Справка и управление -->
+        <div class="modal-overlay" id="helpModal">
+            <div class="modal" style="width: 410px">
+                <div class="pin-view-header">
+                    <h2 data-i18n="helpModalTitle">Управление и подсказки</h2>
+                    <button
+                        class="btn btn-sm pin-view-close-icon"
+                        onclick="closeModal('helpModal')"
+                        data-i18n-title="btnClose"
+                        title="Закрыть"
+                    >
+                        ✕
+                    </button>
+                </div>
+                <div id="helpModalBody" class="help-modal-body"></div>
+            </div>
+        </div>
+
         <!-- Модалка: Подтверждение -->
         <div class="modal-overlay" id="confirmModal">
             <div class="modal" style="width: 360px">
@@ -645,7 +720,7 @@
         <script defer src="data.js?v=1.1"></script>
         <script defer src="i18n.js?v=1.0"></script>
         <script defer src="tools.js?v=1.0"></script>
-        <script defer src="app.js?v=3.9"></script>
+        <script defer src="app.js?v=4.1"></script>
         <script>
             if ('serviceWorker' in navigator) {
                 navigator.serviceWorker.register('./sw.js').catch(() => {});

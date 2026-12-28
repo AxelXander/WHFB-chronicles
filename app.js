@@ -521,6 +521,12 @@ function confirmDeleteEra() {
         delete state.eraProvinces[targetId];
         state.eras = state.eras.filter((e) => e.id !== targetId);
         if (state.activeEra === targetId) state.activeEra = state.eras[0].id;
+        state.pins.forEach((p) => {
+            if (Array.isArray(p.eras)) {
+                p.eras = p.eras.filter((eid) => eid !== targetId);
+                if (!p.eras.length) p.eras = [state.eras[0].id];
+            }
+        });
         saveState();
         closeModal('eraModal');
         renderEras();
@@ -751,6 +757,23 @@ function openFactionModal(faction = null) {
         facLinkInp.value = faction && faction.link ? faction.link : '';
         facLinkInp.oninput = () => syncWikiButton('facLinkInput', 'facLinkOpenBtn');
         syncWikiButton('facLinkInput', 'facLinkOpenBtn');
+    }
+    const terrEl = document.getElementById('facTerritoryInfo');
+    if (terrEl) {
+        if (!faction) {
+            terrEl.style.display = 'none';
+        } else {
+            terrEl.style.display = 'flex';
+            if (state.activeEra === 'all' || typeof VECTOR_PROVINCES === 'undefined') {
+                terrEl.textContent = t('facTerritoryAll');
+            } else {
+                const eraMap = state.eraProvinces[state.activeEra] || {};
+                const count = Object.values(eraMap).filter((fid) => fid === faction.id).length;
+                const total = VECTOR_PROVINCES.length || 1;
+                const pct = ((count / total) * 100).toFixed(1);
+                terrEl.textContent = t('facTerritoryStat', { count, pct });
+            }
+        }
     }
     document.getElementById('deleteFactionBtn').style.display = faction ? 'block' : 'none';
     document.getElementById('factionModal').style.display = 'flex';
@@ -1053,6 +1076,18 @@ function renderPins() {
                 }, 280);
             }
         };
+        el.onmouseup = (e) => {
+            if (e.button === 0 && draggedItem && draggedItem.obj === pin && !dragMoved) {
+                e.stopPropagation();
+                clearTimeout(dragHoldTimer);
+                el.classList.remove('highlight');
+                hideToast();
+                draggedItem = null;
+                isDragArmed = false;
+                if (state.mode === 'view') openViewPinModal(pin);
+                else openEditPinModal(pin);
+            }
+        };
         el.ontouchstart = (e) => {
             if (e.touches.length === 1) {
                 e.stopPropagation();
@@ -1077,9 +1112,21 @@ function renderPins() {
                 }, 220);
             }
         };
+        el.ontouchend = (e) => {
+            if (draggedItem && draggedItem.obj === pin && !dragMoved) {
+                e.preventDefault();
+                e.stopPropagation();
+                clearTimeout(dragHoldTimer);
+                el.classList.remove('highlight');
+                hideToast();
+                draggedItem = null;
+                isDragArmed = false;
+                if (state.mode === 'view') openViewPinModal(pin);
+                else openEditPinModal(pin);
+            }
+        };
         el.onclick = (e) => {
             e.stopPropagation();
-            if (!dragMoved) openEditPinModal(pin);
         };
         layer.appendChild(el);
     });
@@ -1097,6 +1144,10 @@ function renderPinsList() {
     box.innerHTML = '';
     const q = document.getElementById('pinSearch').value.toLowerCase();
     const statusFilter = document.getElementById('filterStatus').value;
+    const resetBtn = document.getElementById('resetPinFiltersBtn');
+    if (resetBtn) {
+        resetBtn.style.display = q || statusFilter !== 'all' ? 'inline-block' : 'none';
+    }
     const langCode = typeof currentLang !== 'undefined' ? currentLang : 'ru';
     const sortedPins = [...state.pins].sort((a, b) => a.name.localeCompare(b.name, langCode));
 
@@ -1163,6 +1214,60 @@ function renderPinErasChecklist(selectedIds) {
         lbl.innerHTML = `<input type="checkbox" value="${escapeHtml(era.id)}" ${selectedIds.includes(era.id) ? 'checked' : ''}> ${escapeHtml(era.name)}`;
         box.appendChild(lbl);
     });
+}
+
+function resetPinFilters() {
+    document.getElementById('filterStatus').value = 'all';
+    const inp = document.getElementById('pinSearch');
+    if (inp) inp.value = '';
+    const clr = document.getElementById('clearPinSearch');
+    if (clr) clr.style.display = 'none';
+    renderPins();
+}
+
+function openViewPinModal(pin) {
+    const modal = document.getElementById('pinViewModal');
+    if (!modal) return openEditPinModal(pin);
+    state.viewingPinId = pin.id;
+    const fac = state.factions.find((f) => f.id === pin.faction) || state.factions[0];
+    document.getElementById('pinViewTitle').textContent = pin.name;
+
+    const facBadge = document.getElementById('pinViewFaction');
+    facBadge.innerHTML = `<span class="color-dot" style="background:${escapeHtml(fac.color)}"></span><span>${escapeHtml(fac.name)}</span>`;
+
+    const statusKeyMap = {
+        Прочитано: 'filterRead',
+        Читаю: 'filterReading',
+        'В планах': 'filterPlan',
+    };
+    document.getElementById('pinViewStatus').textContent = t(statusKeyMap[pin.status] || 'filterRead');
+
+    const bookEl = document.getElementById('pinViewBook');
+    bookEl.textContent = pin.book ? `📚 ${pin.book}` : '';
+    bookEl.style.display = pin.book ? 'block' : 'none';
+
+    const eraNames = (pin.eras || [])
+        .map((eid) => state.eras.find((e) => e.id === eid)?.name)
+        .filter(Boolean);
+    const erasEl = document.getElementById('pinViewEras');
+    erasEl.textContent = eraNames.length ? `📅 ${eraNames.join(', ')}` : '';
+    erasEl.style.display = eraNames.length ? 'block' : 'none';
+
+    const notesEl = document.getElementById('pinViewNotes');
+    notesEl.textContent = pin.notes || '';
+    notesEl.style.display = pin.notes ? 'block' : 'none';
+
+    const wikiBtn = document.getElementById('pinViewWikiBtn');
+    const cleanLink = normalizeWikiUrl(pin.link || '');
+    wikiBtn.href = cleanLink || '#';
+    wikiBtn.style.display = cleanLink ? 'inline-block' : 'none';
+
+    document.getElementById('pinViewEditBtn').onclick = () => {
+        closeModal('pinViewModal');
+        openEditPinModal(pin);
+    };
+
+    modal.style.display = 'flex';
 }
 
 function openNewPinModal(xPercent, yPercent) {
@@ -1366,10 +1471,12 @@ function deleteCurrentLabel() {
 
 function exportData() {
     const blob = new Blob([getExportPayload()], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = 'warhammer_chronicles.json';
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function importData(event) {
@@ -1379,13 +1486,37 @@ function importData(event) {
     reader.onload = async (e) => {
         try {
             const d = JSON.parse(e.target.result);
+            if (!d || typeof d !== 'object') throw new Error('Invalid JSON');
             pushHistory();
-            if (d.eras) state.eras = d.eras;
-            if (d.factions) state.factions = d.factions;
+            if (Array.isArray(d.eras) && d.eras.length) {
+                state.eras = d.eras.filter((x) => x && x.id && x.name);
+            }
+            if (!state.eras.length) state.eras = [...DEFAULT_ERAS];
+            if (state.activeEra !== 'all' && !state.eras.some((x) => x.id === state.activeEra)) {
+                state.activeEra = state.eras[0].id;
+            }
+            if (Array.isArray(d.factions) && d.factions.length) {
+                state.factions = d.factions
+                    .filter((f) => f && f.id && f.name)
+                    .map((f) => ({ ...f, color: f.color || '#d97706', link: normalizeWikiUrl(f.link || '') }));
+            }
+            if (!state.factions.length) state.factions = [...DEFAULT_FACTIONS];
             migrateDefaultFactionColors();
-            if (d.pins) state.pins = d.pins;
-            if (d.labels) state.labels = d.labels;
-            if (d.eraProvinces) state.eraProvinces = d.eraProvinces;
+            if (Array.isArray(d.pins)) {
+                state.pins = d.pins
+                    .filter((p) => p && p.name)
+                    .map((p) => {
+                        let pinEras = Array.isArray(p.eras) ? p.eras.filter((eid) => state.eras.some((x) => x.id === eid)) : [];
+                        if (!pinEras.length) pinEras = [state.eras[0].id];
+                        return { ...p, eras: pinEras, link: normalizeWikiUrl(p.link || '') };
+                    });
+            }
+            if (Array.isArray(d.labels)) {
+                state.labels = d.labels.filter((l) => l && l.text);
+            }
+            if (d.eraProvinces && typeof d.eraProvinces === 'object') {
+                state.eraProvinces = d.eraProvinces;
+            }
             await saveState();
             renderEras();
             renderFactions();
@@ -1393,15 +1524,90 @@ function importData(event) {
             showToast(t('toastJsonLoaded'));
         } catch (err) {
             showToast(t('toastJsonError'));
+        } finally {
+            event.target.value = '';
         }
     };
     reader.readAsText(file);
 }
 
+function openHelpModal() {
+    const body = document.getElementById('helpModalBody');
+    if (!body) return;
+    const isMob = typeof IS_MOBILE !== 'undefined' && IS_MOBILE;
+    const rows = isMob
+        ? [
+              [t('helpPanMob'), t('helpPanMobKey')],
+              [t('helpStickMob'), t('helpStickMobKey')],
+              [t('helpDragMob'), t('helpDragMobKey')],
+              [t('helpErasDesk'), t('helpErasDeskKey')],
+          ]
+        : [
+              [t('helpPanDesk'), t('helpPanDeskKey')],
+              [t('helpToolsDesk'), t('helpToolsDeskKey')],
+              [t('helpMenuDesk'), t('helpMenuDeskKey')],
+              [t('helpUndoDesk'), t('helpUndoDeskKey')],
+              [t('helpDragDesk'), t('helpDragDeskKey')],
+              [t('helpErasDesk'), t('helpErasDeskKey')],
+          ];
+    body.innerHTML = rows
+        .map(
+            ([desc, key]) =>
+                `<div class="help-row"><span>${escapeHtml(desc)}</span><span class="help-key">${escapeHtml(key)}</span></div>`,
+        )
+        .join('');
+    document.getElementById('helpModal').style.display = 'flex';
+}
+
+function refreshOpenModalsLocale() {
+    if (document.getElementById('factionModal')?.style.display === 'flex') {
+        const isEdit = Boolean(state.editingFactionId);
+        document.getElementById('factionModalTitle').textContent = isEdit
+            ? t('modalFacTitleEdit')
+            : t('modalFacTitleNew');
+        const terrEl = document.getElementById('facTerritoryInfo');
+        if (terrEl && isEdit) {
+            if (state.activeEra === 'all' || typeof VECTOR_PROVINCES === 'undefined') {
+                terrEl.textContent = t('facTerritoryAll');
+            } else {
+                const eraMap = state.eraProvinces[state.activeEra] || {};
+                const count = Object.values(eraMap).filter((fid) => fid === state.editingFactionId).length;
+                const total = VECTOR_PROVINCES.length || 1;
+                const pct = ((count / total) * 100).toFixed(1);
+                terrEl.textContent = t('facTerritoryStat', { count, pct });
+            }
+        }
+    }
+    if (document.getElementById('eraModal')?.style.display === 'flex') {
+        document.getElementById('eraModalTitle').textContent = state.editingEraId
+            ? t('modalEraTitleEdit')
+            : t('modalEraTitleNew');
+    }
+    if (document.getElementById('pinModal')?.style.display === 'flex') {
+        document.getElementById('modalTitle').textContent = state.editingPinId
+            ? t('modalPinTitleEdit')
+            : t('modalPinTitleNew');
+        const checkedEras = Array.from(document.querySelectorAll('#pinErasList input:checked')).map((cb) => cb.value);
+        renderPinErasChecklist(checkedEras);
+    }
+    if (document.getElementById('labelModal')?.style.display === 'flex') {
+        document.getElementById('labelModalTitle').textContent = state.editingLabelId
+            ? t('modalLabelTitleEdit')
+            : t('modalLabelTitleNew');
+    }
+    if (document.getElementById('pinViewModal')?.style.display === 'flex' && state.viewingPinId) {
+        const pin = state.pins.find((p) => p.id === state.viewingPinId);
+        if (pin) openViewPinModal(pin);
+    }
+    if (document.getElementById('helpModal')?.style.display === 'flex') {
+        openHelpModal();
+    }
+}
+
 window.addEventListener(
     'keydown',
     (e) => {
-        const modals = ['confirmModal', 'pinModal', 'factionModal', 'eraModal', 'labelModal'];
+        const modals = ['confirmModal', 'helpModal', 'pinViewModal', 'pinModal', 'factionModal', 'eraModal', 'labelModal'];
         const openModalId = modals.find((id) => document.getElementById(id).style.display === 'flex');
         const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
 
@@ -1513,7 +1719,7 @@ function isTouchOnUIButton(target) {
     return Boolean(
         target &&
         target.closest(
-            '.mobile-menu-btn, .lang-fab, .undo-fab, .zoom-fab, .joystick-zone, .sidebar, .modal-overlay, .status-bar',
+            '.mobile-menu-btn, .help-fab, .lang-fab, .undo-fab, .zoom-fab, .joystick-zone, .sidebar, .modal-overlay, .status-bar',
         ),
     );
 }
