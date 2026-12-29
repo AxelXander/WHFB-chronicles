@@ -252,12 +252,12 @@
                         </div>
                     </div>
                     <select
-                        id="filterBook"
-                        aria-label="Фильтр по книге"
-                        onchange="onBookFilterChange()"
+                        id="filterCycle"
+                        aria-label="Фильтр по циклу"
+                        onchange="onCycleFilterChange()"
                         style="display: none"
                     >
-                        <option value="" data-i18n="filterBookAll">Все книги</option>
+                        <option value="" data-i18n="filterCycleAll">Все циклы</option>
                     </select>
                     <select id="filterStatus" aria-label="Фильтр по статусу чтения" onchange="renderPins()">
                         <option value="all" data-i18n="filterAll">Все статусы чтения</option>
@@ -303,6 +303,7 @@
                         <button class="btn" data-i18n="btnSaveJson" onclick="exportData()">
                             💾 Скачать файл настроек (бэкап)
                         </button>
+                        <button class="btn" id="btnLibrary" data-i18n="btnLibrary" onclick="openLibraryModal()">📚 Библиотека книг</button>
                         <button
                             class="btn"
                             id="btnLoadDemo"
@@ -445,10 +446,10 @@
                     ><select id="pinFaction"></select>
                 </div>
                 <div class="form-group">
-                    <label data-i18n="lblPinBook">Книга</label><input type="text" id="pinBook" />
+                    <label data-i18n="lblPinBook">Книга</label><input type="text" id="pinBook" list="bookSuggest" autocomplete="off" />
                 </div>
                 <div class="form-group">
-                    <label data-i18n="lblPinCycle">Цикл</label><input type="text" id="pinCycle" />
+                    <label data-i18n="lblPinCycle">Цикл</label><input type="text" id="pinCycle" list="cycleSuggest" autocomplete="off" />
                 </div>
                 <div class="form-group">
                     <label data-i18n="lblPinEras">Эпохи</label>
@@ -691,6 +692,64 @@
             </div>
         </div>
 
+        <!-- Модалка: Библиотека книг -->
+        <div class="modal-overlay" id="libraryModal">
+            <div class="modal lib-modal">
+                <div class="pin-view-header">
+                    <h2 data-i18n="libraryTitle">Библиотека книг</h2>
+                    <button
+                        class="btn btn-sm pin-view-close-icon"
+                        onclick="closeLibraryModal()"
+                        data-i18n-title="btnClose"
+                        title="Закрыть"
+                    >
+                        ✕
+                    </button>
+                </div>
+                <p class="lib-hint" data-i18n="libraryHint">
+                    Отметьте книги, которые хотите видеть в подсказках полей «Книга» и «Цикл».
+                </p>
+                <input
+                    type="text"
+                    id="libSearch"
+                    data-i18n-ph="librarySearchPh"
+                    placeholder="Поиск книги или цикла..."
+                    autocomplete="off"
+                    oninput="renderLibrary()"
+                />
+                <div class="lib-toolbar">
+                    <button class="btn btn-sm" data-i18n="librarySelectAll" onclick="selectAllLibrary()">
+                        Выбрать весь список
+                    </button>
+                    <button class="btn btn-sm" data-i18n="libraryClear" onclick="clearLibrary()">Снять всё</button>
+                    <button
+                        class="btn btn-sm"
+                        data-i18n="libraryImport"
+                        onclick="document.getElementById('inpLibraryJson').click()"
+                    >
+                        Импорт JSON
+                    </button>
+                    <input
+                        type="file"
+                        id="inpLibraryJson"
+                        accept=".json"
+                        style="display: none"
+                        onchange="importLibraryFile(event)"
+                    />
+                </div>
+                <div id="libCount" class="lib-count"></div>
+                <div id="libList" class="lib-list"></div>
+                <div class="lib-add">
+                    <input type="text" id="libName" data-i18n-ph="libraryAddNamePh" placeholder="Название книги" />
+                    <input type="text" id="libCycle" data-i18n-ph="libraryAddCyclePh" placeholder="Цикл" />
+                    <button class="btn btn-sm" data-i18n="libraryAddBtn" onclick="addCustomBook()">Добавить</button>
+                </div>
+                <p class="lib-source" data-i18n="librarySource">
+                    Список книг — по данным «Лаборатории Фантастики», fantlab.ru/work1507007
+                </p>
+            </div>
+        </div>
+
         <!-- Модалка: Справка и управление -->
         <div class="modal-overlay" id="helpModal">
             <div class="modal" style="width: 440px">
@@ -782,10 +841,14 @@
             </div>
         </div>
 
+        <datalist id="bookSuggest"></datalist>
+        <datalist id="cycleSuggest"></datalist>
+
         <script defer src="provinces.js?v=1.0"></script>
         <script defer src="data.js?v=1.0"></script>
         <script defer src="i18n.js?v=1.0"></script>
         <script defer src="tools.js?v=1.0"></script>
+        <script defer src="books_library.js?v=1.0"></script>
         <script defer src="scenario_demo.js?v=1.0"></script>
         <script defer src="app.js?v=1.0"></script>
         <script>

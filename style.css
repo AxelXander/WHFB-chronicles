@@ -642,10 +642,21 @@ textarea:focus {
     flex: 1;
     position: relative;
     overflow: hidden;
-    background: #1b1e24;
+    background: #151819;
     cursor: default;
     user-select: none;
     -webkit-user-select: none;
+}
+/* 29.12: мягкая тень по краям — карта выглядит плитой на сером фоне */
+.map-container::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 8;
+    box-shadow:
+        inset 0 0 34px 3px rgba(0, 0, 0, 0.42),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.03);
 }
 .map-container.mode-view {
     cursor: grab;
@@ -1490,32 +1501,123 @@ body.is-mobile .mob-bottom-actions {
     opacity: 0.88;
 }
 #statRead {
-    color: #4ade80;
+    color: #7c9a72;
 }
 #statReading {
-    color: #fbbf24;
+    color: #b9975b;
 }
 #statPlan {
-    color: #94a3b8;
+    color: #8a94a3;
 }
 .pin[data-status='read'] .pin-badge {
-    border-color: #4ade80;
+    border-color: #7c9a72;
 }
 .pin[data-status='reading'] .pin-badge {
-    border-color: #fbbf24;
+    border-color: #b9975b;
 }
 .pin[data-status='plan'] .pin-badge {
-    border-color: #94a3b8;
+    border-color: #8a94a3;
 }
 .pin[data-status='read'] .pin-tail {
-    border-top-color: #4ade80 !important;
+    border-top-color: #7c9a72 !important;
 }
 .pin[data-status='reading'] .pin-tail {
-    border-top-color: #fbbf24 !important;
+    border-top-color: #b9975b !important;
 }
 .pin[data-status='plan'] .pin-tail {
-    border-top-color: #94a3b8 !important;
+    border-top-color: #8a94a3 !important;
 }
-#filterBook {
+#filterCycle {
+    width: 100%;
+}
+
+/* --- 29.12: библиотека книг --- */
+.lib-modal {
+    width: 560px;
+}
+.lib-hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    line-height: 1.4;
+}
+.lib-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0;
+}
+.lib-count {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+}
+.lib-list {
+    max-height: 46vh;
+    overflow-y: auto;
+    border: 1px solid #453a2d;
+    border-radius: 4px;
+    padding: 6px;
+    background: var(--input-bg);
+    touch-action: pan-y;
+}
+.lib-cycle {
+    margin-bottom: 8px;
+}
+.lib-cycle-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: bold;
+    color: var(--gold-bright);
+    cursor: pointer;
+}
+.lib-book {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-main);
+    padding: 2px 0 2px 18px;
+    cursor: pointer;
+}
+.lib-meta {
+    font-size: 10px;
+    color: var(--text-muted);
+}
+.lib-add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+.lib-add input {
+    flex: 1;
+    min-width: 120px;
+}
+.lib-source {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 8px;
+    line-height: 1.4;
+}
+.lib-empty {
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 6px 0;
+}
+.modal {
+    touch-action: pan-y;
+}
+
+/* --- 29.12: мобильные уточнения для карточек и библиотеки --- */
+body.is-mobile .modal {
+    max-height: calc(100% - 24px);
+}
+body.is-mobile .lib-list {
+    max-height: 38vh;
+}
+body.is-mobile .lib-modal {
     width: 100%;
 }
