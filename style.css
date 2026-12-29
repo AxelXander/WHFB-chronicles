@@ -453,6 +453,31 @@ body.is-mobile .wiki-open-btn {
     color: var(--gold-bright);
 }
 
+.search-group {
+    padding: 6px 2px 2px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.list-empty {
+    flex: 1 1 100%;
+    padding: 6px 2px 2px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.list-item:focus-visible,
+.search-clear:focus-visible {
+    outline: 2px solid var(--gold-bright);
+    outline-offset: 1px;
+}
+
 .stats-bar {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -597,6 +622,10 @@ input:focus,
 textarea:focus {
     outline: none;
     border-color: var(--gold-bright);
+}
+/* Ползунок эпох: после отпускания ручки рамка обычная */
+.era-slider:focus:not(:focus-visible) {
+    border-color: var(--border-gold);
 }
 
 .tool-box {
@@ -961,6 +990,12 @@ canvas {
     cursor: crosshair;
     transition: fill 0.35s ease, fill-opacity 0.35s ease, stroke 0.35s ease;
 }
+
+body.era-sliding .province-poly {
+    transition-duration: 0.9s;
+    transition-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
 .map-container.mode-fill .province-poly:hover {
     stroke: #fff0c2 !important;
     stroke-opacity: 0.95 !important;
@@ -1034,6 +1069,18 @@ body:not(.is-mobile) .sidebar {
 body:not(.is-mobile).sidebar-collapsed .sidebar {
     transform: translateX(-102%);
 }
+.help-section-title {
+    margin: 6px 0 0;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+.help-section-title:first-child {
+    margin-top: 0;
+}
+
 .help-modal-body {
     display: flex;
     flex-direction: column;

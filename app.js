@@ -174,6 +174,7 @@ function setupCanvases(img) {
     panY = (mapContainer.clientHeight - img.height * scale) / 2;
     switchEra();
     updateTransform();
+    applyDeepLink();
     prevViewportW = mapContainer.clientWidth;
     prevViewportH = mapContainer.clientHeight;
 }
@@ -198,6 +199,8 @@ function isModalCooldown() {
 }
 
 document.querySelectorAll('.modal-overlay').forEach((overlay) => {
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
     overlay.addEventListener('mousedown', (e) => {
         if (e.target === overlay) {
             modalClosedAt = Date.now();
@@ -241,7 +244,16 @@ function clearSearch(inputId, clearId, renderFn) {
     renderFn();
 }
 
+function showEmptyList(container, textKey = 'searchNothingFound') {
+    if (!container) return;
+    const empty = document.createElement('div');
+    empty.className = 'list-empty';
+    empty.textContent = t(textKey);
+    container.appendChild(empty);
+}
+
 let draggedEraIndex = null;
+let isEraDragging = false;
 
 function updateEraSliderUI(rawVal = null) {
     const slider = document.getElementById('eraRangeSlider');
@@ -267,14 +279,9 @@ function updateEraSliderUI(rawVal = null) {
 
     const snappedIdx = Math.min(maxIdx, Math.max(0, Math.round(currentVal)));
     const era = state.eras[snappedIdx];
-    if (era) {
+    if (era && bubble) {
         const yearPart = era.year ? ` • ${era.year}` : '';
-        const labelText = `${era.name}${yearPart}`;
-        if (typeof IS_MOBILE !== 'undefined' && IS_MOBILE) {
-            if (rawVal !== null) showToast(labelText);
-        } else if (bubble) {
-            bubble.textContent = labelText;
-        }
+        bubble.textContent = `${era.name}${yearPart}`;
     }
 }
 
@@ -295,12 +302,35 @@ function initEraSliderEvents() {
 
     let sliderRafScheduled = false;
     let pendingSliderVal = null;
+    let pendingSnap = false;
+
+    let eraPointerDown = false;
+    let eraSlideTimer = null;
+
+    const startEraSlide = () => {
+        if (eraSlideTimer) {
+            clearTimeout(eraSlideTimer);
+            eraSlideTimer = null;
+        }
+        document.body.classList.add('era-sliding');
+    };
+    const endEraSlide = () => {
+        if (eraSlideTimer) clearTimeout(eraSlideTimer);
+        eraSlideTimer = setTimeout(() => {
+            eraSlideTimer = null;
+            document.body.classList.remove('era-sliding');
+        }, 700);
+    };
 
     slider.addEventListener('pointerdown', () => {
+        eraPointerDown = true;
+        pendingSnap = true;
+        startEraSlide();
         updateEraSliderUI(parseFloat(slider.value));
         showBubble();
     });
     slider.addEventListener('input', () => {
+        pendingSnap = true;
         pendingSliderVal = parseFloat(slider.value);
         updateEraSliderUI(pendingSliderVal);
         showBubble();
@@ -312,18 +342,45 @@ function initEraSliderEvents() {
                 const snappedIdx = Math.min(state.eras.length - 1, Math.max(0, Math.round(pendingSliderVal)));
                 const era = state.eras[snappedIdx];
                 if (era && era.id !== state.activeEra) {
+                    isEraDragging = true;
                     selectEra(era.id, false);
+                    isEraDragging = false;
+                    if (isMob) showToast(era.year ? `${era.name} • ${era.year}` : era.name);
                 }
             });
         }
     });
     const snapAndHide = () => {
+        if (!pendingSnap) return;
+        pendingSnap = false;
         pendingSliderVal = null;
         updateEraSliderUI(null);
         hideBubble();
+        renderVectorProvinces();
+        renderPins();
+        renderLabels();
+        if (typeof safeLocalStorageSet === 'function') {
+            safeLocalStorageSet('wh_active_era', state.activeEra);
+        }
+        writeDeepLink();
+        if (!eraPointerDown) endEraSlide();
     };
-    ['pointerup', 'pointercancel', 'change', 'blur'].forEach((evt) => {
-        slider.addEventListener(evt, snapAndHide);
+    // change/blur приходят и во время перетаскивания (Chrome шлёт change на каждый
+    // шаг ползунка) — при зажатой кнопке мыши их игнорируем, иначе слайдер
+    // прищёлкивается к эпохам, а класс режима снимается посреди жеста.
+    ['change', 'blur'].forEach((evt) => {
+        slider.addEventListener(evt, () => {
+            if (eraPointerDown) return;
+            snapAndHide();
+        });
+    });
+    ['pointerup', 'pointercancel'].forEach((evt) => {
+        window.addEventListener(evt, () => {
+            if (!eraPointerDown) return;
+            eraPointerDown = false;
+            snapAndHide();
+            endEraSlide();
+        });
     });
 }
 
@@ -342,6 +399,7 @@ function renderEras() {
     if (!list) return;
     const query = (document.getElementById('eraSearch')?.value || '').toLowerCase();
     list.innerHTML = '';
+    let shownItems = 0;
 
     // 1. Строка «Все эпохи (обзор)»
     if (!query || t('allErasOption').toLowerCase().includes(query)) {
@@ -350,6 +408,7 @@ function renderEras() {
         allItem.innerHTML = `<div class="item-info"><span title="${escapeHtml(t('allErasOption'))}">${escapeHtml(t('allErasOption'))}</span></div>`;
         allItem.onclick = () => selectEra('all');
         list.appendChild(allItem);
+        shownItems++;
     }
 
     // 2. Список хронологических эпох с Drag-and-Drop (мышь + тач) и карандашом
@@ -449,9 +508,12 @@ function renderEras() {
         }
 
         list.appendChild(item);
+        shownItems++;
     });
 
+    if (query && !shownItems) showEmptyList(list);
     updateEraSliderUI();
+    syncResetFiltersBtn();
 }
 
 function selectEra(eraId, syncSlider = true) {
@@ -478,11 +540,15 @@ function selectEra(eraId, syncSlider = true) {
     }
 
     renderVectorProvinces();
-    renderPins();
-    renderLabels();
-    if (typeof safeLocalStorageSet === 'function') {
-        safeLocalStorageSet('wh_active_era', state.activeEra);
+    if (!isEraDragging) {
+        renderPins();
+        renderLabels();
+        if (typeof safeLocalStorageSet === 'function') {
+            safeLocalStorageSet('wh_active_era', state.activeEra);
+        }
+        writeDeepLink();
     }
+    syncResetFiltersBtn();
 }
 
 function switchEra() {
@@ -613,6 +679,8 @@ function initProvincesLayer(w, h) {
         s.setAttribute('viewBox', '0 0 3690 2880');
         s.innerHTML = '';
     });
+    provinceStyleCache.clear();
+    provinceEls.clear();
 
     const ns = svg.namespaceURI;
     const frag = document.createDocumentFragment();
@@ -664,17 +732,26 @@ function initProvincesLayer(w, h) {
             }
         };
 
+        provinceEls.set(prov.id, path);
         frag.appendChild(path);
     });
     svg.appendChild(frag);
     renderVectorProvinces();
 }
 
+const provinceStyleCache = new Map();
+const provinceEls = new Map();
+
 function styleSingleProvince(provId, eraMap, shouldDim, svg, selSvg) {
-    const el = document.getElementById('svg_' + provId);
+    const el = provinceEls.get(provId) || document.getElementById('svg_' + provId);
     if (!el) return;
     const facId = eraMap[provId];
     const fac = facId ? state.factions.find((f) => f.id === facId) : null;
+    const isSelected = Boolean(fac && state.selectedFaction === fac.id);
+    const targetParent = isSelected ? selSvg : svg;
+    const sig = `${fac ? fac.id + '#' + fac.color : '-'}|${shouldDim ? 1 : 0}|${isSelected ? 1 : 0}`;
+    if (provinceStyleCache.get(provId) === sig && (!targetParent || el.parentNode === targetParent)) return;
+    provinceStyleCache.set(provId, sig);
 
     if (!fac) {
         el.style.fill = '';
@@ -682,25 +759,23 @@ function styleSingleProvince(provId, eraMap, shouldDim, svg, selSvg) {
         el.style.strokeOpacity = '';
         el.style.strokeWidth = '';
         el.style.filter = 'none';
-        if (el.parentNode !== svg) svg.appendChild(el);
-    } else {
-        const isSelected = state.selectedFaction === fac.id;
+        if (!isEraDragging && el.parentNode !== svg) svg.appendChild(el);
+    } else if (isSelected) {
         el.style.fill = fac.color;
-        if (isSelected) {
-            el.style.fillOpacity = '0.58';
-            el.style.stroke = '#fff7cc';
-            el.style.strokeOpacity = '0.9';
-            el.style.strokeWidth = '1.5';
-            el.style.filter = `drop-shadow(0 0 4px #fff3b0) drop-shadow(0 0 8px ${fac.color})`;
-            if (selSvg && el.parentNode !== selSvg) selSvg.appendChild(el);
-        } else {
-            el.style.fillOpacity = shouldDim ? '0.24' : '0.54';
-            el.style.stroke = fac.color;
-            el.style.strokeOpacity = shouldDim ? '0.24' : '0.54';
-            el.style.strokeWidth = '0.4';
-            el.style.filter = 'none';
-            if (el.parentNode !== svg) svg.appendChild(el);
-        }
+        el.style.fillOpacity = '0.58';
+        el.style.stroke = '#fff7cc';
+        el.style.strokeOpacity = '0.9';
+        el.style.strokeWidth = '1.5';
+        el.style.filter = `drop-shadow(0 0 4px #fff3b0) drop-shadow(0 0 8px ${fac.color})`;
+        if (!isEraDragging && selSvg && el.parentNode !== selSvg) selSvg.appendChild(el);
+    } else {
+        el.style.fill = fac.color;
+        el.style.fillOpacity = shouldDim ? '0.24' : '0.54';
+        el.style.stroke = fac.color;
+        el.style.strokeOpacity = shouldDim ? '0.24' : '0.54';
+        el.style.strokeWidth = '0.4';
+        el.style.filter = 'none';
+        if (!isEraDragging && el.parentNode !== svg) svg.appendChild(el);
     }
 }
 
@@ -753,9 +828,12 @@ function renderFactions() {
             renderFactions();
             renderVectorProvinces();
             renderPins();
+            writeDeepLink();
         };
         list.appendChild(item);
     });
+    if (query && !list.children.length) showEmptyList(list);
+    syncResetFiltersBtn();
 }
 
 function normalizeWikiUrl(raw) {
@@ -814,11 +892,19 @@ function saveFaction() {
     const link = normalizeWikiUrl(document.getElementById('facLinkInput')?.value || '');
     if (!name) return;
     const isEdit = Boolean(state.editingFactionId);
+    const prevFac = isEdit ? state.factions.find((f) => f.id === state.editingFactionId) : null;
+    if (prevFac && prevFac.name === name && prevFac.color === color && (prevFac.link || '') === link) {
+        closeModal('factionModal');
+        return;
+    }
+    pushHistory();
     if (isEdit) {
         const fac = state.factions.find((f) => f.id === state.editingFactionId);
-        fac.name = name;
-        fac.color = color;
-        fac.link = link;
+        if (fac) {
+            fac.name = name;
+            fac.color = color;
+            fac.link = link;
+        }
     } else {
         const id = 'fac_' + Date.now();
         state.factions.push({ id, name, color, link });
@@ -830,6 +916,7 @@ function saveFaction() {
             if (clr) clr.style.display = 'none';
         }
     }
+    writeDeepLink();
     saveState();
     renderFactions();
     renderVectorProvinces();
@@ -854,6 +941,7 @@ function deleteCurrentFaction() {
         });
         state.factions = state.factions.filter((f) => f.id !== id);
         if (state.selectedFaction === id) state.selectedFaction = null;
+        writeDeepLink();
         saveState();
         renderFactions();
         renderVectorProvinces();
@@ -865,8 +953,12 @@ function deleteCurrentFaction() {
 
 function setMode(newMode) {
     state.mode = newMode;
-    document.querySelectorAll('.mode-buttons .btn').forEach((b) => b.classList.remove('active'));
-    document.getElementById('mode' + newMode.charAt(0).toUpperCase() + newMode.slice(1)).classList.add('active');
+    const activeModeId = 'mode' + newMode.charAt(0).toUpperCase() + newMode.slice(1);
+    document.querySelectorAll('.mode-buttons .btn').forEach((b) => {
+        const on = b.id === activeModeId;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     mapContainer.className = 'map-container mode-' + newMode;
     document.body.classList.toggle('tool-active', newMode !== 'view');
     if (IS_MOBILE) {
@@ -1089,98 +1181,130 @@ function updateReadingStats() {
 
 function renderPins() {
     const layer = document.getElementById('pinsLayer');
-    layer.innerHTML = '';
     const statusFilter = document.getElementById('filterStatus').value;
     const shouldDim = document.getElementById('dimOthers').checked && state.selectedFaction;
+    const visibleIds = new Set();
 
     state.pins.forEach((pin) => {
         const pinEras = pin.eras || [];
-        if (state.activeEra !== 'all' && !pinEras.includes(state.activeEra)) return;
-        if (statusFilter !== 'all' && pin.status !== statusFilter) return;
+        const visible =
+            (state.activeEra === 'all' || pinEras.includes(state.activeEra)) &&
+            (statusFilter === 'all' || pin.status === statusFilter);
+        const elId = 'pin_el_' + pin.id;
+        if (!visible) {
+            const stale = document.getElementById(elId);
+            if (stale) stale.remove();
+            return;
+        }
+        visibleIds.add(elId);
 
         const fac = state.factions.find((f) => f.id === pin.faction) || state.factions[0];
-        const el = document.createElement('div');
-        el.id = 'pin_el_' + pin.id;
-        el.className = 'pin' + (shouldDim && pin.faction !== state.selectedFaction ? ' dimmed' : '');
-        el.dataset.xp = pin.xPercent;
-        el.dataset.yp = pin.yPercent;
-        el.innerHTML = `<div class="pin-badge" style="background:${escapeHtml(fac.color)}"><span class="pin-ico">🚩</span><span>${escapeHtml(pin.name)}</span></div><div class="pin-tail" style="border-top-color:${escapeHtml(fac.color)}"></div>`;
+        const dimmed = Boolean(shouldDim && pin.faction !== state.selectedFaction);
+        let el = document.getElementById(elId);
+        if (!el) {
+            el = document.createElement('div');
+            el.id = elId;
+            el.className = 'pin';
+            el.innerHTML =
+                '<div class="pin-badge"><span class="pin-ico">🚩</span><span class="pin-name"></span></div><div class="pin-tail"></div>';
+        }
 
-        el.onmousedown = (e) => {
-            if (e.button === 0) {
+        const sig = [pin.xPercent, pin.yPercent, pin.name, fac ? fac.color : '', dimmed ? 1 : 0].join('|');
+        if (el._sig !== sig) {
+            el.dataset.xp = pin.xPercent;
+            el.dataset.yp = pin.yPercent;
+            el.classList.toggle('dimmed', dimmed);
+            el.firstElementChild.style.background = fac ? fac.color : '';
+            el.firstElementChild.lastElementChild.textContent = pin.name;
+            el.lastElementChild.style.borderTopColor = fac ? fac.color : '';
+            el._sig = sig;
+        }
+
+        if (el._pin !== pin) {
+            el._pin = pin;
+            el.onmousedown = (e) => {
+                if (e.button === 0) {
+                    e.stopPropagation();
+                    dragMoved = false;
+                    isDragArmed = false;
+                    dragStartClientX = e.clientX;
+                    dragStartClientY = e.clientY;
+                    draggedItem = { obj: pin, el };
+                    clearTimeout(dragHoldTimer);
+                    dragHoldTimer = setTimeout(() => {
+                        if (draggedItem && draggedItem.obj === pin) {
+                            isDragArmed = true;
+                            el.classList.add('highlight');
+                            showToast(t('toastDragPin'));
+                        }
+                    }, 280);
+                }
+            };
+            el.onmouseup = (e) => {
+                if (e.button === 0 && draggedItem && draggedItem.obj === pin && !dragMoved) {
+                    e.stopPropagation();
+                    clearTimeout(dragHoldTimer);
+                    el.classList.remove('highlight');
+                    hideToast();
+                    draggedItem = null;
+                    isDragArmed = false;
+                    if (state.mode === 'view') openViewPinModal(pin);
+                    else openEditPinModal(pin);
+                }
+            };
+            el.ontouchstart = (e) => {
+                if (e.touches.length === 1) {
+                    e.stopPropagation();
+                    lastTouchX = e.touches[0].clientX;
+                    lastTouchY = e.touches[0].clientY;
+                    dragMoved = false;
+                    isDragArmed = false;
+                    draggedItem = { obj: pin, el };
+                    clearTimeout(dragHoldTimer);
+                    dragHoldTimer = setTimeout(() => {
+                        if (draggedItem && draggedItem.obj === pin) {
+                            isDragArmed = true;
+                            const rect = baseCanvas.getBoundingClientRect();
+                            const touchMapX = (lastTouchX - rect.left) / scale;
+                            const touchMapY = (lastTouchY - rect.top) / scale;
+                            dragOffsetX = (pin.xPercent / 100) * baseCanvas.width - touchMapX;
+                            dragOffsetY = (pin.yPercent / 100) * baseCanvas.height - touchMapY;
+                            el.classList.add('highlight');
+                            if (navigator.vibrate) navigator.vibrate(25);
+                            showToast(t('toastDragPin'));
+                        }
+                    }, 220);
+                }
+            };
+            el.ontouchend = (e) => {
+                if (draggedItem && draggedItem.obj === pin && !dragMoved) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    clearTimeout(dragHoldTimer);
+                    el.classList.remove('highlight');
+                    hideToast();
+                    draggedItem = null;
+                    isDragArmed = false;
+                    if (state.mode === 'view') openViewPinModal(pin);
+                    else openEditPinModal(pin);
+                }
+            };
+            el.onclick = (e) => {
                 e.stopPropagation();
-                dragMoved = false;
-                isDragArmed = false;
-                dragStartClientX = e.clientX;
-                dragStartClientY = e.clientY;
-                draggedItem = { obj: pin, el };
-                clearTimeout(dragHoldTimer);
-                dragHoldTimer = setTimeout(() => {
-                    if (draggedItem && draggedItem.obj === pin) {
-                        isDragArmed = true;
-                        el.classList.add('highlight');
-                        showToast(t('toastDragPin'));
-                    }
-                }, 280);
-            }
-        };
-        el.onmouseup = (e) => {
-            if (e.button === 0 && draggedItem && draggedItem.obj === pin && !dragMoved) {
-                e.stopPropagation();
-                clearTimeout(dragHoldTimer);
-                el.classList.remove('highlight');
-                hideToast();
-                draggedItem = null;
-                isDragArmed = false;
-                if (state.mode === 'view') openViewPinModal(pin);
-                else openEditPinModal(pin);
-            }
-        };
-        el.ontouchstart = (e) => {
-            if (e.touches.length === 1) {
-                e.stopPropagation();
-                lastTouchX = e.touches[0].clientX;
-                lastTouchY = e.touches[0].clientY;
-                dragMoved = false;
-                isDragArmed = false;
-                draggedItem = { obj: pin, el };
-                clearTimeout(dragHoldTimer);
-                dragHoldTimer = setTimeout(() => {
-                    if (draggedItem && draggedItem.obj === pin) {
-                        isDragArmed = true;
-                        const rect = baseCanvas.getBoundingClientRect();
-                        const touchMapX = (lastTouchX - rect.left) / scale;
-                        const touchMapY = (lastTouchY - rect.top) / scale;
-                        dragOffsetX = (pin.xPercent / 100) * baseCanvas.width - touchMapX;
-                        dragOffsetY = (pin.yPercent / 100) * baseCanvas.height - touchMapY;
-                        el.classList.add('highlight');
-                        if (navigator.vibrate) navigator.vibrate(25);
-                        showToast(t('toastDragPin'));
-                    }
-                }, 220);
-            }
-        };
-        el.ontouchend = (e) => {
-            if (draggedItem && draggedItem.obj === pin && !dragMoved) {
-                e.preventDefault();
-                e.stopPropagation();
-                clearTimeout(dragHoldTimer);
-                el.classList.remove('highlight');
-                hideToast();
-                draggedItem = null;
-                isDragArmed = false;
-                if (state.mode === 'view') openViewPinModal(pin);
-                else openEditPinModal(pin);
-            }
-        };
-        el.onclick = (e) => {
-            e.stopPropagation();
-        };
-        layer.appendChild(el);
+            };
+        }
+
+        if (el.parentNode !== layer) layer.appendChild(el);
     });
+
+    Array.from(layer.children).forEach((node) => {
+        if (!visibleIds.has(node.id)) node.remove();
+    });
+
     syncOverlayPositions();
     renderPinsList();
     updateReadingStats();
+    syncResetFiltersBtn();
 }
 
 function renderPinsList() {
@@ -1192,10 +1316,6 @@ function renderPinsList() {
     box.innerHTML = '';
     const q = document.getElementById('pinSearch').value.toLowerCase();
     const statusFilter = document.getElementById('filterStatus').value;
-    const resetBtn = document.getElementById('resetPinFiltersBtn');
-    if (resetBtn) {
-        resetBtn.style.display = q || statusFilter !== 'all' ? 'inline-block' : 'none';
-    }
     const langCode = typeof currentLang !== 'undefined' ? currentLang : 'ru';
     const sortedPins = [...state.pins].sort((a, b) => a.name.localeCompare(b.name, langCode));
 
@@ -1222,6 +1342,7 @@ function renderPinsList() {
         };
         box.appendChild(item);
     });
+    if (!box.children.length && (q || statusFilter !== 'all')) showEmptyList(box);
     box.style.display = box.children.length ? 'flex' : 'none';
     if (scrollEl) {
         const delta = prevScrollHeight - scrollEl.scrollHeight;
@@ -1236,6 +1357,31 @@ function renderPinsList() {
         }
         scrollEl.scrollTop = prevScrollTop;
     }
+    if (document.activeElement === document.getElementById('pinSearch')) {
+        requestAnimationFrame(revealBottomList);
+    }
+    syncResetFiltersBtn();
+}
+
+function revealBottomList() {
+    const scrollEl = document.querySelector('.controls-scroll');
+    const box = document.getElementById('pinsSideList');
+    if (!scrollEl || !box || box.style.display === 'none') return;
+    const overflow = box.getBoundingClientRect().bottom - (scrollEl.getBoundingClientRect().bottom - 12);
+    if (overflow <= 0) return;
+    const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
+    const target = Math.min(maxScroll, scrollEl.scrollTop + overflow);
+    if (target > scrollEl.scrollTop) scrollEl.scrollTo({ top: target, behavior: 'smooth' });
+}
+
+function initPinSearchFocus() {
+    const inp = document.getElementById('pinSearch');
+    if (!inp || inp._focusBound) return;
+    inp._focusBound = true;
+    inp.addEventListener('focus', () => {
+        setTimeout(revealBottomList, 120);
+        setTimeout(revealBottomList, 380);
+    });
 }
 
 function focusOnPin(pin) {
@@ -1264,13 +1410,42 @@ function renderPinErasChecklist(selectedIds) {
     });
 }
 
+function hasActiveFilters() {
+    // Что именно считаем «активным фильтром»: любой поиск, статус чтения, выбранные фракция и эпоха
+    const val = (id) => (document.getElementById(id)?.value || '').trim();
+    const statusSel = document.getElementById('filterStatus');
+    return Boolean(
+        val('globalSearch') ||
+            val('eraSearch') ||
+            val('factionSearch') ||
+            val('pinSearch') ||
+            (statusSel && statusSel.value !== 'all') ||
+            state.selectedFaction ||
+            (state.activeEra && state.activeEra !== 'all'),
+    );
+}
+
+function syncResetFiltersBtn() {
+    // Кнопка «Сброс фильтров» видна только когда есть что сбрасывать
+    const btn = document.getElementById('resetPinFiltersBtn');
+    if (!btn) return;
+    btn.style.display = hasActiveFilters() ? 'inline-flex' : 'none';
+}
+
 function resetPinFilters() {
-    document.getElementById('filterStatus').value = 'all';
-    const inp = document.getElementById('pinSearch');
-    if (inp) inp.value = '';
-    const clr = document.getElementById('clearPinSearch');
-    if (clr) clr.style.display = 'none';
-    renderPins();
+    // Сброс всех фильтров и поисков сразу (кнопка «Сброс фильтров» над «Поиском по всей карте»)
+    if (typeof clearGlobalSearch === 'function') clearGlobalSearch();
+    clearSearch('eraSearch', 'clearEraSearch', renderEras);
+    clearSearch('factionSearch', 'clearFacSearch', renderFactions);
+    clearSearch('pinSearch', 'clearPinSearch', renderPinsList);
+    const statusSel = document.getElementById('filterStatus');
+    if (statusSel) statusSel.value = 'all';
+    // Снимаем выбранную фракцию и возвращаем режим «Все эпохи»: карта показывает всё без подсветки
+    state.selectedFaction = null;
+    renderFactions();
+    selectEra('all');
+    renderPinsList();
+    syncResetFiltersBtn();
 }
 
 function openViewPinModal(pin) {
@@ -1521,6 +1696,252 @@ function deleteCurrentLabel() {
     });
 }
 
+/* ============================================================================
+ * Поиск по всей карте (эпохи, фракции, названия регионов, флажки)
+ * и глубокие ссылки #era=<id>&fac=<id>
+ * ============================================================================ */
+
+/* ---- Глубокие ссылки: #era=<id>&fac=<id> ---- */
+let deepLinkReady = false;
+
+function readDeepLink() {
+    const raw = (location.hash || '').replace(/^#/, '');
+    if (!raw) return null;
+    const out = {};
+    raw.split('&').forEach((pair) => {
+        const eq = pair.indexOf('=');
+        if (eq < 1) return;
+        try {
+            out[decodeURIComponent(pair.slice(0, eq))] = decodeURIComponent(pair.slice(eq + 1));
+        } catch (err) {
+            /* битая кодировка в адресе — параметр пропускаем */
+        }
+    });
+    return Object.keys(out).length ? out : null;
+}
+
+function writeDeepLink() {
+    if (!deepLinkReady) return;
+    const parts = [];
+    if (state.activeEra && state.activeEra !== 'all') parts.push('era=' + encodeURIComponent(state.activeEra));
+    if (state.selectedFaction) parts.push('fac=' + encodeURIComponent(state.selectedFaction));
+    const next = parts.length ? '#' + parts.join('&') : location.pathname + location.search;
+    if (location.hash === next) return;
+    if (!parts.length && !location.hash) return;
+    try {
+        history.replaceState(null, '', next);
+    } catch (err) {
+        /* на file:// часть браузеров не даёт менять адрес — ссылку просто не пишем */
+    }
+}
+
+function applyDeepLink() {
+    const link = readDeepLink();
+    if (!link) {
+        deepLinkReady = true;
+        return;
+    }
+    let eraChanged = false;
+    if (link.era && state.eras.some((e) => e.id === link.era) && state.activeEra !== link.era) {
+        state.activeEra = link.era;
+        eraChanged = true;
+    }
+    let facChanged = false;
+    if (Object.prototype.hasOwnProperty.call(link, 'fac')) {
+        const facId = state.factions.some((f) => f.id === link.fac) ? link.fac : null;
+        if (state.selectedFaction !== facId) {
+            state.selectedFaction = facId;
+            facChanged = true;
+        }
+    }
+    if (eraChanged) selectEra(state.activeEra);
+    if (facChanged) {
+        renderFactions();
+        renderVectorProvinces();
+        renderPins();
+    }
+    deepLinkReady = true;
+    writeDeepLink();
+}
+
+window.addEventListener('hashchange', () => {
+    applyDeepLink();
+});
+
+/* ---- Поиск по всей карте ---- */
+function globalSearchMatches(query) {
+    const q = query.trim().toLowerCase();
+    const out = { eras: [], factions: [], labels: [], pins: [] };
+    if (!q) return out;
+    state.eras.forEach((era) => {
+        if ((era.name || '').toLowerCase().includes(q) || (era.year || '').toLowerCase().includes(q)) {
+            out.eras.push(era);
+        }
+    });
+    state.factions.forEach((fac) => {
+        if ((fac.name || '').toLowerCase().includes(q)) out.factions.push(fac);
+    });
+    state.labels.forEach((lbl) => {
+        if ((lbl.text || '').toLowerCase().includes(q)) out.labels.push(lbl);
+    });
+    state.pins.forEach((pin) => {
+        if ((pin.name || '').toLowerCase().includes(q) || (pin.book || '').toLowerCase().includes(q)) {
+            out.pins.push(pin);
+        }
+    });
+    return out;
+}
+
+function closeGlobalSearch() {
+    const box = document.getElementById('globalSearchResults');
+    if (box) box.style.display = 'none';
+}
+
+function clearGlobalSearch() {
+    const inp = document.getElementById('globalSearch');
+    if (!inp) return;
+    inp.value = '';
+    const clr = document.getElementById('clearGlobalSearch');
+    if (clr) clr.style.display = 'none';
+    closeGlobalSearch();
+}
+
+function renderGlobalSearch() {
+    const inp = document.getElementById('globalSearch');
+    const box = document.getElementById('globalSearchResults');
+    const clr = document.getElementById('clearGlobalSearch');
+    if (!inp || !box) return;
+    const q = inp.value.trim();
+    if (clr) clr.style.display = q ? 'flex' : 'none';
+    box.innerHTML = '';
+    if (!q) {
+        box.style.display = 'none';
+        return;
+    }
+    const found = globalSearchMatches(q);
+    const total = found.eras.length + found.factions.length + found.labels.length + found.pins.length;
+    const addTitle = (text) => {
+        const head = document.createElement('div');
+        head.className = 'search-group';
+        head.textContent = text;
+        box.appendChild(head);
+    };
+    const addRow = (dotColor, label, hint, onPick) => {
+        const row = document.createElement('div');
+        row.className = 'list-item';
+        row.tabIndex = 0;
+        row.innerHTML =
+            `<div class="item-info">${dotColor ? `<div class="color-dot" style="background:${escapeHtml(dotColor)}"></div>` : ''}<span>${escapeHtml(label)}</span></div>` +
+            (hint ? `<div class="item-actions"><span>${escapeHtml(hint)}</span></div>` : '');
+        const pick = () => {
+            onPick();
+            inp.value = '';
+            if (clr) clr.style.display = 'none';
+            box.innerHTML = '';
+            box.style.display = 'none';
+            const side = document.querySelector('.sidebar');
+            if (side && document.body.classList.contains('is-mobile')) side.classList.remove('open');
+        };
+        row.onclick = pick;
+        row.onkeydown = (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            pick();
+        };
+        box.appendChild(row);
+    };
+    if (!total) addTitle(t('searchNothingFound'));
+    if (found.eras.length) {
+        addTitle(t('searchGroupEras'));
+        found.eras.slice(0, 6).forEach((era) => addRow('', era.name, era.year || '', () => selectEra(era.id)));
+    }
+    if (found.factions.length) {
+        addTitle(t('searchGroupFactions'));
+        found.factions.slice(0, 6).forEach((fac) =>
+            addRow(fac.color, fac.name, '', () => {
+                state.selectedFaction = fac.id;
+                renderFactions();
+                renderVectorProvinces();
+                renderPins();
+                writeDeepLink();
+            }),
+        );
+    }
+    if (found.labels.length) {
+        addTitle(t('searchGroupLabels'));
+        found.labels.slice(0, 6).forEach((lbl) => addRow('', lbl.text, '', () => focusOnLabel(lbl)));
+    }
+    if (found.pins.length) {
+        addTitle(t('searchGroupPins'));
+        found.pins.slice(0, 6).forEach((pin) => {
+            const fac = state.factions.find((f) => f.id === pin.faction) || state.factions[0];
+            addRow(fac ? fac.color : '', pin.name, pin.book || '', () => focusOnPin(pin));
+        });
+    }
+    box.style.display = 'flex';
+    syncResetFiltersBtn();
+}
+
+function onGlobalSearchKey(event) {
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        clearGlobalSearch();
+        return;
+    }
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        const first = document.querySelector('#globalSearchResults .list-item');
+        if (first) first.click();
+    }
+}
+
+/* ---- Enter и Escape в остальных полях поиска и фильтрации ---- */
+function initFilterSearchKeys() {
+    document.querySelectorAll('.search-wrap input[type="text"]').forEach((inp) => {
+        if (inp.id === 'globalSearch') return;
+        inp.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                if (!inp.value) return;
+                inp.value = '';
+                inp.dispatchEvent(new Event('input', { bubbles: true }));
+                return;
+            }
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const wrap = inp.closest('.search-wrap');
+            const box = wrap ? wrap.nextElementSibling : null;
+            const first = box ? box.querySelector('.list-item') : null;
+            if (first) first.click();
+        });
+    });
+}
+
+/* ---- Наведение карты на название региона ---- */
+function focusOnLabel(lbl) {
+    if (!baseCanvas.width) return;
+    scale = Math.max(scale, 1.1);
+    const targetX = (lbl.xPercent / 100) * baseCanvas.width;
+    const targetY = (lbl.yPercent / 100) * baseCanvas.height;
+    panX = mapContainer.clientWidth / 2 - targetX * scale;
+    panY = mapContainer.clientHeight / 2 - targetY * scale;
+    updateTransform();
+    const el = Array.from(document.querySelectorAll('#labelsLayer .map-label')).find(
+        (node) => Number(node.dataset.xp) === Number(lbl.xPercent) && Number(node.dataset.yp) === Number(lbl.yPercent),
+    );
+    if (el) {
+        el.classList.add('highlight');
+        setTimeout(() => el.classList.remove('highlight'), 1400);
+    }
+}
+
+document.querySelectorAll('.mode-buttons .btn').forEach((b) => {
+    b.setAttribute('aria-pressed', b.classList.contains('active') ? 'true' : 'false');
+});
+
+initFilterSearchKeys();
+initPinSearchFocus();
+
 function exportData() {
     const blob = new Blob([getExportPayload()], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1601,29 +2022,66 @@ function importData(event) {
     reader.readAsText(file);
 }
 
+function loadDemoScenario() {
+    openConfirm(t('confirmLoadDemo'), () => {
+        state.selectedFaction = null;
+        state.activeEra = DEMO_SCENARIO.eras[0] ? DEMO_SCENARIO.eras[0].id : state.activeEra;
+        const file = new File([JSON.stringify(DEMO_SCENARIO)], 'scenario_demo.json', { type: 'application/json' });
+        importData({ target: { files: [file], value: '' } });
+    });
+}
+
 function openHelpModal() {
     const body = document.getElementById('helpModalBody');
     if (!body) return;
     const isMob = typeof IS_MOBILE !== 'undefined' && IS_MOBILE;
-    const rows = isMob
-        ? [
-              [t('helpPanMob'), t('helpPanMobKey')],
-              [t('helpStickMob'), t('helpStickMobKey')],
-              [t('helpDragMob'), t('helpDragMobKey')],
-              [t('helpErasDesk'), t('helpErasDeskKey')],
-          ]
+    const toolsRows = isMob
+        ? [[t('helpPaint'), t('helpPaintMobKey')]]
         : [
-              [t('helpPanDesk'), t('helpPanDeskKey')],
               [t('helpToolsDesk'), t('helpToolsDeskKey')],
-              [t('helpMenuDesk'), t('helpMenuDeskKey')],
-              [t('helpUndoDesk'), t('helpUndoDeskKey')],
-              [t('helpDragDesk'), t('helpDragDeskKey')],
-              [t('helpErasDesk'), t('helpErasDeskKey')],
+              [t('helpPaint'), t('helpPaintKey')],
           ];
-    body.innerHTML = rows
+    const sections = [
+        {
+            title: t('helpSecMap'),
+            rows: isMob
+                ? [
+                      [t('helpPanMob'), t('helpPanMobKey')],
+                      [t('helpStickMob'), t('helpStickMobKey')],
+                      [t('helpDragMob'), t('helpDragMobKey')],
+                  ]
+                : [
+                      [t('helpPanDesk'), t('helpPanDeskKey')],
+                      [t('helpMenuDesk'), t('helpMenuDeskKey')],
+                      [t('helpDragDesk'), t('helpDragDeskKey')],
+                  ],
+        },
+        {
+            title: t('helpSecSearch'),
+            rows: [[t('helpSearchGlobal'), t('helpSearchGlobalKey')]],
+        },
+        {
+            title: t('helpSecTools'),
+            rows: [...toolsRows, [t('helpErasDesk'), t('helpErasDeskKey')], [t('helpUndoDesk'), t('helpUndoDeskKey')]],
+        },
+        {
+            title: t('helpSecData'),
+            rows: [
+                [t('helpFiles'), t('helpFilesKey')],
+                [t('helpDemo'), t('helpDemoKey')],
+            ],
+        },
+    ];
+    body.innerHTML = sections
         .map(
-            ([desc, key]) =>
-                `<div class="help-row"><span>${escapeHtml(desc)}</span><span class="help-key">${escapeHtml(key)}</span></div>`,
+            (sec) =>
+                `<div class="help-section-title">${escapeHtml(sec.title)}</div>` +
+                sec.rows
+                    .map(
+                        ([desc, key]) =>
+                            `<div class="help-row"><span>${escapeHtml(desc)}</span><span class="help-key">${escapeHtml(key)}</span></div>`,
+                    )
+                    .join(''),
         )
         .join('');
     document.getElementById('helpModal').style.display = 'flex';
@@ -1698,6 +2156,40 @@ window.addEventListener(
 
         if (openModalId || isTyping) return;
 
+        if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') {
+            e.preventDefault();
+            const gs = document.getElementById('globalSearch');
+            if (!gs) return;
+            if (document.body.classList.contains('sidebar-collapsed')) {
+                const menuBtn = document.getElementById('mobileMenuToggle');
+                if (menuBtn) menuBtn.click();
+            }
+            gs.focus();
+            gs.select();
+            return;
+        }
+
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+            if (e.defaultPrevented) return;
+            const active = document.activeElement;
+            const inWidget =
+                active &&
+                active !== document.body &&
+                active.closest('button, a, input, textarea, select, [tabindex], [contenteditable="true"]');
+            if (!inWidget) {
+                const gs = document.getElementById('globalSearch');
+                if (gs) {
+                    e.preventDefault();
+                    if (document.body.classList.contains('sidebar-collapsed')) {
+                        const menuBtn = document.getElementById('mobileMenuToggle');
+                        if (menuBtn) menuBtn.click();
+                    }
+                    gs.focus();
+                    gs.select();
+                }
+            }
+        }
+
         if (e.code === 'Space') {
             e.preventDefault();
             const menuBtn = document.getElementById('mobileMenuToggle');
@@ -1707,6 +2199,7 @@ window.addEventListener(
 
         if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
             e.preventDefault();
+            if (e.repeat) return;
             if (e.shiftKey) redo();
             else undo();
             return;

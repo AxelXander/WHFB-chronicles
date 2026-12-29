@@ -17,10 +17,10 @@ const DEFAULT_FACTIONS = [
     { id: 'highelves', name: 'Высшие эльфы', color: '#0891b2' }, // яркий лазурно-бирюзовый (Лотерн)
     { id: 'darkelves', name: 'Тёмные эльфы', color: '#9333ea' }, // яркий пурпурно-фиолетовый
     { id: 'woodelves', name: 'Лесные эльфы', color: '#16a34a' }, // изумрудно-лесной зелёный
-    { id: 'undead', name: 'Нежить / Нагаш', color: '#334155' }, // мрачный сланцево-пепельный
+    { id: 'undead', name: 'Легионы Нежити', color: '#334155' }, // мрачный сланцево-пепельный
     { id: 'skaven', name: 'Скавены', color: '#84cc16' }, // кислотно-лаймовый (варп-камень)
     { id: 'chaos', name: 'Воины Хаоса', color: '#111827' }, // угольно-чёрный
-    { id: 'greenskins', name: 'Орки и гоблины', color: '#4d7c0f' }, // тёмный оливково-болотный
+    { id: 'greenskins', name: 'Зеленокожие', color: '#4d7c0f' }, // тёмный оливково-болотный
     { id: 'tombkings', name: 'Цари Гробниц', color: '#eab308' }, // чистое золото Неехары
     { id: 'vampires', name: 'Графы Вампиров', color: '#881337' }, // тёмный бордово-винный
 ];
@@ -30,18 +30,18 @@ const DEFAULT_PINS = [
         id: 1,
         xPercent: 22.5,
         yPercent: 34.0,
-        name: 'Малекит и Аэнарион',
+        name: 'Аэнарион',
         faction: 'highelves',
         book: 'Цикл «История Раскола»',
         eras: ['era_legends'],
         status: 'Прочитано',
-        notes: 'Гражданская война на Ултуане и падение Малекита в пламя Азуриана.',
+        notes: 'Первый Король-Феникс, который спас мир от первого нашествия Хаоса ценой собственного проклятия.',
     },
     {
         id: 2,
         xPercent: 14.0,
         yPercent: 21.0,
-        name: 'Наггаронд (Исход)',
+        name: 'Малекит',
         faction: 'darkelves',
         book: '«Каледор» (История Раскола)',
         eras: ['era_legends', 'era_karl'],
@@ -52,7 +52,7 @@ const DEFAULT_PINS = [
         id: 3,
         xPercent: 54.0,
         yPercent: 68.0,
-        name: 'Нагаш (Кхемри)',
+        name: 'Нагаш',
         faction: 'undead',
         book: 'Цикл «Возвышение Нагаша»',
         eras: ['era_legends'],
@@ -63,7 +63,7 @@ const DEFAULT_PINS = [
         id: 4,
         xPercent: 48.5,
         yPercent: 40.5,
-        name: 'Зигмар Молотодержец',
+        name: 'Зигмар',
         faction: 'empire',
         book: 'Цикл «Легенда о Зигмаре»',
         eras: ['era_legends'],

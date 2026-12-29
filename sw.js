@@ -3,7 +3,7 @@
  * Author: AxelXander (https://github.com/AxelXander/WHFB-chronicles)
  * All rights to the UI, map compilation, and source code belong to the author.
  * ============================================================================ */
-const CACHE_NAME = 'warhammer-chronicles-v38';
+const CACHE_NAME = 'warhammer-chronicles-v1';
 const ASSETS = [
     './',
     './index.html',
@@ -11,6 +11,7 @@ const ASSETS = [
     './data.js',
     './i18n.js',
     './tools.js',
+    './scenario_demo.js',
     './provinces.js',
     './app.js',
     './img/logo_hammer.png',

@@ -41,15 +41,15 @@
     "screenshots": [
         {
             "src": "pwa/screenshot-wide.png",
-            "sizes": "1280x800",
+            "sizes": "1600x774",
             "type": "image/png",
             "form_factor": "wide",
             "label": "Интерактивная карта мира и хронология эпох на ПК"
         },
         {
-            "src": "pwa/screenshot-mobile.png",
-            "sizes": "540x960",
-            "type": "image/png",
+            "src": "pwa/screenshot-mobile.webp",
+            "sizes": "540x1170",
+            "type": "image/webp",
             "form_factor": "narrow",
             "label": "Мобильная версия карты: сдвиг одним пальцем, масштаб двумя"
         }
