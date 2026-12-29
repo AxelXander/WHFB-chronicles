@@ -105,7 +105,9 @@ const I18N_DICT = {
         confirmLoadDemo:
             'Загрузить пример карты? Текущие эпохи, фракции, флажки и заливка будут заменены. Вернуть прежние данные можно кнопкой «Отменить» (Ctrl+Z).',
         secSearch: 'Поиск по всей карте',
+        secSearchMob: 'Поиск по карте',
         globalSearchPh: 'Эпоха, фракция, регион или флажок...',
+        globalSearchPhMob: 'Фракция, регион, флажок...',
         clearSearchLabel: 'Очистить поиск',
         searchGroupEras: 'Эпохи',
         searchGroupFactions: 'Фракции',
@@ -294,7 +296,9 @@ const I18N_DICT = {
         confirmLoadDemo:
             'Load the demo map? Your current eras, factions, pins and province paint will be replaced. Use Undo (Ctrl+Z) to get them back.',
         secSearch: 'Search the whole map',
+        secSearchMob: 'Search the map',
         globalSearchPh: 'Era, faction, region or pin...',
+        globalSearchPhMob: 'Faction, region, pin...',
         clearSearchLabel: 'Clear search',
         searchGroupEras: 'Eras',
         searchGroupFactions: 'Factions',
@@ -459,6 +463,17 @@ function t(key, vars = null) {
     return str;
 }
 
+/* Мобильный вариант строки: ключ с суффиксом Mob подменяет обычный только на телефоне */
+function tMob(key) {
+    const isMob = typeof IS_MOBILE !== 'undefined' && IS_MOBILE;
+    if (isMob) {
+        const dict = I18N_DICT[currentLang] || I18N_DICT.ru;
+        const mobKey = key + 'Mob';
+        if (dict[mobKey] !== undefined) return t(mobKey);
+    }
+    return t(key);
+}
+
 function getLocalizedPresets(lang) {
     const isEn = lang === 'en';
     const eras = DEFAULT_ERAS.map((e) => ({
@@ -498,10 +513,10 @@ function applyStaticTranslations() {
     }
 
     document.querySelectorAll('[data-i18n]').forEach((el) => {
-        el.textContent = t(el.dataset.i18n);
+        el.textContent = tMob(el.dataset.i18n);
     });
     document.querySelectorAll('[data-i18n-ph]').forEach((el) => {
-        el.placeholder = t(el.dataset.i18nPh);
+        el.placeholder = tMob(el.dataset.i18nPh);
     });
     document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
         el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));

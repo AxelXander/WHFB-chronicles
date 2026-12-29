@@ -2211,14 +2211,20 @@ window.addEventListener(
             Digit2: 'pin',
             Digit3: 'fill',
             Digit4: 'label',
+            Numpad1: 'view',
+            Numpad2: 'pin',
+            Numpad3: 'fill',
+            Numpad4: 'label',
         };
-        if (modeKeys[e.code]) {
-            if (modeKeys[e.code] === 'fill' && state.activeEra === 'all') {
+        let modeKey = modeKeys[e.code];
+        if (!modeKey && e.location === 3 && /^[1-4]$/.test(e.key)) modeKey = modeKeys['Digit' + e.key];
+        if (modeKey) {
+            if (modeKey === 'fill' && state.activeEra === 'all') {
                 showToast(t('toastSelectEraForFill'));
                 return;
             }
             e.preventDefault();
-            setMode(modeKeys[e.code]);
+            setMode(modeKey);
         }
     },
     true,
@@ -2666,3 +2672,71 @@ mapContainer.addEventListener('touchend', (e) => {
         touchStartDist = 0;
     }
 });
+
+/* Заметки во флажке растут под текст; ползунок эпох не держит фокус */
+(function pinNotesAutoGrow() {
+    const area = document.getElementById('pinNotes');
+    const modal = document.getElementById('pinModal');
+    if (!area || !modal) return;
+    area.style.resize = 'none';
+    area.style.overflow = 'hidden';
+    const fit = () => {
+        area.style.height = 'auto';
+        area.style.height = area.scrollHeight + 2 + 'px';
+    };
+    area.addEventListener('input', fit);
+    new MutationObserver(() => {
+        if (modal.style.display === 'flex') requestAnimationFrame(fit);
+    }).observe(modal, { attributes: true, attributeFilter: ['style'] });
+})();
+
+(function releaseEraSliderFocus() {
+    const slider = document.getElementById('eraRangeSlider');
+    if (!slider) return;
+    ['pointerup', 'pointercancel'].forEach((evt) => {
+        slider.addEventListener(evt, () => {
+            if (document.activeElement === slider) slider.blur();
+        });
+    });
+})();
+
+/* Мобильный ввод: поле поднимается выше экранной клавиатуры */
+(function keepTypedFieldVisible() {
+    const skip = ['range', 'checkbox', 'radio', 'button', 'submit'];
+    const isField = (el) =>
+        el &&
+        (el.tagName === 'TEXTAREA' ||
+            el.tagName === 'SELECT' ||
+            (el.tagName === 'INPUT' && !skip.includes(el.type)));
+    let current = null;
+    const scrollerOf = (el) => {
+        let node = el.parentElement;
+        while (node && node !== document.body) {
+            const style = getComputedStyle(node);
+            if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) return node;
+            node = node.parentElement;
+        }
+        return null;
+    };
+    const reveal = () => {
+        if (!current || !current.isConnected) return;
+        const vv = window.visualViewport;
+        const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+        const overflow = current.getBoundingClientRect().bottom + 18 - bottom;
+        if (overflow <= 0) return;
+        const box = scrollerOf(current);
+        if (box) box.scrollTop += overflow;
+        else window.scrollBy(0, overflow);
+    };
+    document.addEventListener('focusin', (e) => {
+        if (!isField(e.target)) return;
+        current = e.target;
+        [120, 350, 700].forEach((delay) => setTimeout(reveal, delay));
+    });
+    document.addEventListener('focusout', () => {
+        current = null;
+    });
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', () => setTimeout(reveal, 60));
+    }
+})();
