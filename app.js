@@ -1369,9 +1369,9 @@ function revealBottomList() {
     if (!scrollEl || !box || box.style.display === 'none') return;
     const overflow = box.getBoundingClientRect().bottom - (scrollEl.getBoundingClientRect().bottom - 12);
     if (overflow <= 0) return;
-    const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
+    const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
     const target = Math.min(maxScroll, scrollEl.scrollTop + overflow);
-    if (target > scrollEl.scrollTop) scrollEl.scrollTo({ top: target, behavior: 'smooth' });
+    if (target > scrollEl.scrollTop) scrollEl.scrollTop = target;
 }
 
 function initPinSearchFocus() {
@@ -1379,6 +1379,7 @@ function initPinSearchFocus() {
     if (!inp || inp._focusBound) return;
     inp._focusBound = true;
     inp.addEventListener('focus', () => {
+        revealBottomList();
         setTimeout(revealBottomList, 120);
         setTimeout(revealBottomList, 380);
     });
