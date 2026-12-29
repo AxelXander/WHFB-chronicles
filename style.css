@@ -268,6 +268,20 @@ html[lang='en'] .header h1 {
     font-size: 11px;
     width: auto;
 }
+/* Кнопка сброса фильтров: не сжимается и не ломает строку заголовка */
+#resetPinFiltersBtn {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+}
+/* Заголовок раздела ужимается многоточием, если рядом не хватает ширины */
+.section-title > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 .btn-danger {
     border-color: #a33;
     color: #f88;
@@ -1241,6 +1255,16 @@ body.is-mobile .controls-scroll {
 body.is-mobile .scroll-box::-webkit-scrollbar {
     width: 8px;
 }
+/* На телефоне кнопка сброса — только значок воронки, полное название остаётся в title/aria-label */
+body.is-mobile #resetPinFiltersBtn {
+    min-width: 30px;
+    height: 24px;
+    padding: 0 7px;
+    font-size: 0;
+    background: var(--card-bg)
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 5h18l-7 8v6l-4 2v-8z' fill='%23d4af37'/%3E%3C/svg%3E")
+        center / 11px 11px no-repeat;
+}
 body.is-mobile .scroll-box::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
     background-clip: padding-box;
@@ -1287,9 +1311,14 @@ body.is-mobile .stats-bar {
     font-size: 10px;
 }
 
-/* На телефоне поля ввода и меню — 16px, чтобы iOS не зумил при фокусе */
+/* На телефоне поля ввода — 13px, как остальные подписи */
 body.is-mobile select,
 body.is-mobile .search-wrap input {
+    font-size: 13px;
+}
+/* iOS Safari зумит страницу при фокусе в поле с font-size < 16px: 16px включаем только на фокусе */
+body.is-mobile select:focus,
+body.is-mobile .search-wrap input:focus {
     font-size: 16px;
 }
 body.is-mobile .search-wrap input {
@@ -1299,6 +1328,11 @@ body.is-mobile .search-wrap input {
 body.is-mobile .modal input,
 body.is-mobile .modal select,
 body.is-mobile .modal textarea {
+    font-size: 13px;
+}
+body.is-mobile .modal input:focus,
+body.is-mobile .modal select:focus,
+body.is-mobile .modal textarea:focus {
     font-size: 16px;
 }
 body.is-mobile select,
