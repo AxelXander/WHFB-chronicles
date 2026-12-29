@@ -642,7 +642,7 @@ textarea:focus {
     flex: 1;
     position: relative;
     overflow: hidden;
-    background: #0d0c0a;
+    background: #1b1e24;
     cursor: default;
     user-select: none;
     -webkit-user-select: none;
@@ -1457,4 +1457,65 @@ body.is-mobile .mob-bottom-actions {
     font-weight: 700;
     font-size: 11.5px;
     white-space: nowrap;
+}
+
+/* --- 29.12: подзаголовок, статусы флажков, вступление в справке, фильтр по книгам --- */
+.header {
+    height: auto;
+    min-height: 48px;
+}
+.header-titles {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    gap: 1px;
+}
+.header-subtitle {
+    font-size: 9px;
+    line-height: 1.15;
+    letter-spacing: 0.2px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+.help-intro {
+    margin: 0 0 6px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-main);
+    opacity: 0.88;
+}
+#statRead {
+    color: #4ade80;
+}
+#statReading {
+    color: #fbbf24;
+}
+#statPlan {
+    color: #94a3b8;
+}
+.pin[data-status='read'] .pin-badge {
+    border-color: #4ade80;
+}
+.pin[data-status='reading'] .pin-badge {
+    border-color: #fbbf24;
+}
+.pin[data-status='plan'] .pin-badge {
+    border-color: #94a3b8;
+}
+.pin[data-status='read'] .pin-tail {
+    border-top-color: #4ade80 !important;
+}
+.pin[data-status='reading'] .pin-tail {
+    border-top-color: #fbbf24 !important;
+}
+.pin[data-status='plan'] .pin-tail {
+    border-top-color: #94a3b8 !important;
+}
+#filterBook {
+    width: 100%;
 }

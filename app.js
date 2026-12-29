@@ -76,6 +76,7 @@ async function init() {
         if (legEra && legEra.name.includes('(')) legEra.name = currentLang === 'en' ? 'Time of Legends' : 'Время легенд';
     }
     migrateDefaultFactionColors();
+    migratePinBooks();
     applyStaticTranslations();
     renderEras();
     renderFactions();
@@ -191,7 +192,153 @@ function openConfirm(text, onConfirm) {
 
 function closeModal(id) {
     document.getElementById(id).style.display = 'none';
+    if (formSnapshots[id]) delete formSnapshots[id];
 }
+
+/* --- 29.12: единый размер подписей регионов и защита карточек от потери правок --- */
+const LABEL_FONT_SIZE = 13;
+let bookFilter = '';
+
+const formSnapshots = {};
+const formReaders = {
+    pinModal: () =>
+        JSON.stringify([
+            document.getElementById('pinName').value,
+            document.getElementById('pinFaction').value,
+            document.getElementById('pinBook').value,
+            document.getElementById('pinCycle').value,
+            document.getElementById('pinStatus').value,
+            document.getElementById('pinNotes').value,
+            document.getElementById('pinLink') ? document.getElementById('pinLink').value : '',
+            Array.from(document.querySelectorAll('#pinErasList input:checked')).map((cb) => cb.value),
+        ]),
+    factionModal: () =>
+        JSON.stringify([
+            document.getElementById('facNameInput').value,
+            document.getElementById('facColorInput').value,
+            document.getElementById('facLinkInput') ? document.getElementById('facLinkInput').value : '',
+        ]),
+    eraModal: () =>
+        JSON.stringify([document.getElementById('eraNameInput').value, document.getElementById('eraYearInput').value]),
+    labelModal: () => JSON.stringify([document.getElementById('labelTextInput').value]),
+};
+const formSavers = {
+    pinModal: () => savePin(),
+    factionModal: () => saveFaction(),
+    eraModal: () => saveEra(),
+    labelModal: () => saveLabel(),
+};
+let unsavedModalSource = null;
+
+function markFormClean(id) {
+    if (formReaders[id]) formSnapshots[id] = formReaders[id]();
+}
+
+function isFormDirty(id) {
+    return Boolean(formSnapshots[id]) && formSnapshots[id] !== formReaders[id]();
+}
+
+function openUnsavedDialog(id) {
+    unsavedModalSource = id;
+    const modal = document.getElementById('unsavedModal');
+    if (modal) modal.style.display = 'flex';
+}
+
+function resolveUnsaved(shouldSave) {
+    const id = unsavedModalSource;
+    unsavedModalSource = null;
+    const modal = document.getElementById('unsavedModal');
+    if (modal) modal.style.display = 'none';
+    if (!id) return;
+    if (shouldSave) {
+        if (formSavers[id]) formSavers[id]();
+    } else {
+        closeModal(id);
+    }
+}
+
+/* Закрытие карточки: если в полях есть правки, спрашиваем «Сохранить изменения?» */
+function requestClose(id) {
+    if (isFormDirty(id)) {
+        openUnsavedDialog(id);
+        return;
+    }
+    closeModal(id);
+}
+
+(function bindUnsavedButtons() {
+    const discard = document.getElementById('unsavedDiscardBtn');
+    if (discard) discard.onclick = () => resolveUnsaved(false);
+    const keep = document.getElementById('unsavedSaveBtn');
+    if (keep) keep.onclick = () => resolveUnsaved(true);
+})();
+
+/* Старые записи «Книга и цикл» вида «Цикл «X»» и ««Книга» (Цикл)» раскладываем на два поля */
+function splitLegacyBook(pin) {
+    const rawBook = (pin.book || '').trim();
+    const rawCycle = (pin.cycle || '').trim();
+    if (rawCycle) return { book: rawBook, cycle: rawCycle };
+    let m = rawBook.match(/^цикл\s*[«"'](.+?)[»"']$/i);
+    if (m) return { book: '', cycle: m[1].trim() };
+    m = rawBook.match(/^[«"'](.+?)[»"']\s*\((.+)\)$/);
+    if (m) return { book: m[1].trim(), cycle: m[2].trim() };
+    m = rawBook.match(/^[«"'](.+?)[»"']$/);
+    if (m) return { book: m[1].trim(), cycle: '' };
+    return { book: rawBook, cycle: '' };
+}
+
+function migratePinBooks() {
+    let changed = false;
+    state.pins.forEach((p) => {
+        if (p.cycle) return;
+        const parts = splitLegacyBook(p);
+        if (parts.cycle || parts.book !== (p.book || '').trim()) {
+            p.book = parts.book;
+            p.cycle = parts.cycle;
+            changed = true;
+        }
+    });
+    if (changed) saveState();
+}
+
+function bookFilterKey(pin) {
+    return (pin.cycle || '') + '\u0001' + (pin.book || '');
+}
+
+function onBookFilterChange() {
+    const sel = document.getElementById('filterBook');
+    bookFilter = sel ? sel.value : '';
+    renderPins();
+}
+
+/* Вид «по книгам»: одна строка-список «цикл → книга (прочитано/всего)» */
+function renderBookFilter() {
+    const sel = document.getElementById('filterBook');
+    if (!sel) return;
+    const groups = new Map();
+    state.pins.forEach((pin) => {
+        if (!pin.book && !pin.cycle) return;
+        const key = bookFilterKey(pin);
+        if (!groups.has(key)) groups.set(key, { cycle: pin.cycle || '', book: pin.book || '', total: 0, read: 0 });
+        const g = groups.get(key);
+        g.total += 1;
+        if (pin.status === 'Прочитано') g.read += 1;
+    });
+    const prev = bookFilter || sel.value;
+    const lang = typeof currentLang !== 'undefined' ? currentLang : 'ru';
+    sel.innerHTML = '';
+    sel.appendChild(new Option(t('filterBookAll'), ''));
+    Array.from(groups.entries())
+        .sort((a, b) => (a[1].cycle + a[1].book).localeCompare(b[1].cycle + b[1].book, lang))
+        .forEach(([key, g]) => {
+            const title = (g.cycle ? g.cycle + ' → ' : '') + (g.book || g.cycle);
+            sel.appendChild(new Option(`${title} (${g.read}/${g.total})`, key));
+        });
+    if (prev && groups.has(prev)) sel.value = prev;
+    bookFilter = sel.value;
+    sel.style.display = groups.size ? '' : 'none';
+}
+
 
 let modalClosedAt = 0;
 function isModalCooldown() {
@@ -204,7 +351,7 @@ document.querySelectorAll('.modal-overlay').forEach((overlay) => {
     overlay.addEventListener('mousedown', (e) => {
         if (e.target === overlay) {
             modalClosedAt = Date.now();
-            closeModal(overlay.id);
+            requestClose(overlay.id);
         }
     });
     overlay.addEventListener(
@@ -214,7 +361,7 @@ document.querySelectorAll('.modal-overlay').forEach((overlay) => {
                 e.preventDefault();
                 e.stopPropagation();
                 modalClosedAt = Date.now();
-                closeModal(overlay.id);
+                requestClose(overlay.id);
             }
         },
         { passive: false },
@@ -563,6 +710,7 @@ function openEraModal(era = null) {
     const delBtn = document.getElementById('deleteEraBtn');
     if (delBtn) delBtn.style.display = era ? 'block' : 'none';
     document.getElementById('eraModal').style.display = 'flex';
+    markFormClean('eraModal');
     if (!IS_MOBILE) document.getElementById('eraNameInput').focus();
 }
 
@@ -883,6 +1031,7 @@ function openFactionModal(faction = null) {
     }
     document.getElementById('deleteFactionBtn').style.display = faction ? 'block' : 'none';
     document.getElementById('factionModal').style.display = 'flex';
+    markFormClean('factionModal');
     if (!IS_MOBILE) document.getElementById('facNameInput').focus();
 }
 
@@ -981,10 +1130,12 @@ function syncOverlayPositions() {
     document.querySelectorAll('#labelsLayer .map-label').forEach((el) => {
         const xp = parseFloat(el.dataset.xp);
         const yp = parseFloat(el.dataset.yp);
-        const baseSize = parseFloat(el.dataset.size) || 14;
+        const baseSize = parseFloat(el.dataset.size) || LABEL_FONT_SIZE;
         el.style.left = panX + (xp / 100) * w * scale + 'px';
         el.style.top = panY + (yp / 100) * h * scale + 'px';
-        el.style.fontSize = Math.max(9, Math.round(baseSize * Math.min(Math.max(scale, 0.65), 1.8))) + 'px';
+        const touch = typeof IS_MOBILE !== 'undefined' && IS_MOBILE;
+        const sizeFactor = Math.min(Math.max(scale, touch ? 0.85 : 0.9), touch ? 1.1 : 1.2);
+        el.style.fontSize = Math.max(10, Math.round(baseSize * sizeFactor)) + 'px';
     });
 }
 
@@ -1180,6 +1331,7 @@ function updateReadingStats() {
 }
 
 function renderPins() {
+    renderBookFilter();
     const layer = document.getElementById('pinsLayer');
     const statusFilter = document.getElementById('filterStatus').value;
     const shouldDim = document.getElementById('dimOthers').checked && state.selectedFaction;
@@ -1189,7 +1341,8 @@ function renderPins() {
         const pinEras = pin.eras || [];
         const visible =
             (state.activeEra === 'all' || pinEras.includes(state.activeEra)) &&
-            (statusFilter === 'all' || pin.status === statusFilter);
+            (statusFilter === 'all' || pin.status === statusFilter) &&
+            (!bookFilter || bookFilterKey(pin) === bookFilter);
         const elId = 'pin_el_' + pin.id;
         if (!visible) {
             const stale = document.getElementById(elId);
@@ -1209,11 +1362,13 @@ function renderPins() {
                 '<div class="pin-badge"><span class="pin-ico">🚩</span><span class="pin-name"></span></div><div class="pin-tail"></div>';
         }
 
-        const sig = [pin.xPercent, pin.yPercent, pin.name, fac ? fac.color : '', dimmed ? 1 : 0].join('|');
+        const sig = [pin.xPercent, pin.yPercent, pin.name, fac ? fac.color : '', dimmed ? 1 : 0, pin.status || ''].join('|');
         if (el._sig !== sig) {
             el.dataset.xp = pin.xPercent;
             el.dataset.yp = pin.yPercent;
             el.classList.toggle('dimmed', dimmed);
+            el.dataset.status =
+                { 'Прочитано': 'read', 'Читаю': 'reading', 'В планах': 'plan' }[pin.status] || 'plan';
             el.firstElementChild.style.background = fac ? fac.color : '';
             el.firstElementChild.lastElementChild.textContent = pin.name;
             el.lastElementChild.style.borderTopColor = fac ? fac.color : '';
@@ -1322,7 +1477,14 @@ function renderPinsList() {
     sortedPins.forEach((pin) => {
         if (state.activeEra !== 'all' && !(pin.eras || []).includes(state.activeEra)) return;
         if (statusFilter !== 'all' && pin.status !== statusFilter) return;
-        if (q && !pin.name.toLowerCase().includes(q) && !(pin.book || '').toLowerCase().includes(q)) return;
+        if (bookFilter && bookFilterKey(pin) !== bookFilter) return;
+        if (
+            q &&
+            !pin.name.toLowerCase().includes(q) &&
+            !(pin.book || '').toLowerCase().includes(q) &&
+            !(pin.cycle || '').toLowerCase().includes(q)
+        )
+            return;
 
         const fac = state.factions.find((f) => f.id === pin.faction) || state.factions[0];
         const wikiSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
@@ -1342,7 +1504,8 @@ function renderPinsList() {
         };
         box.appendChild(item);
     });
-    if (!box.children.length && (q || statusFilter !== 'all')) showEmptyList(box);
+    if (!box.children.length && (q || statusFilter !== 'all' || bookFilter)) showEmptyList(box);
+    else if (!box.children.length && !state.pins.length) showEmptyList(box, 'emptyPinsHint');
     box.style.display = box.children.length ? 'flex' : 'none';
     if (scrollEl) {
         const delta = prevScrollHeight - scrollEl.scrollHeight;
@@ -1421,6 +1584,7 @@ function hasActiveFilters() {
             val('factionSearch') ||
             val('pinSearch') ||
             (statusSel && statusSel.value !== 'all') ||
+            bookFilter ||
             state.selectedFaction ||
             (state.activeEra && state.activeEra !== 'all'),
     );
@@ -1441,6 +1605,9 @@ function resetPinFilters() {
     clearSearch('pinSearch', 'clearPinSearch', renderPinsList);
     const statusSel = document.getElementById('filterStatus');
     if (statusSel) statusSel.value = 'all';
+    bookFilter = '';
+    const bookSel = document.getElementById('filterBook');
+    if (bookSel) bookSel.value = '';
     // Снимаем выбранную фракцию и возвращаем режим «Все эпохи»: карта показывает всё без подсветки
     state.selectedFaction = null;
     renderFactions();
@@ -1467,8 +1634,16 @@ function openViewPinModal(pin) {
     document.getElementById('pinViewStatus').textContent = t(statusKeyMap[pin.status] || 'filterRead');
 
     const bookEl = document.getElementById('pinViewBook');
-    bookEl.textContent = pin.book ? `📚 ${pin.book}` : '';
-    bookEl.style.display = pin.book ? 'block' : 'none';
+    bookEl.innerHTML = '';
+    const bookRows = [];
+    if (pin.book) bookRows.push(`📚 ${t('lblPinBook')}: ${pin.book}`);
+    if (pin.cycle) bookRows.push(`🔄 ${t('lblPinCycle')}: ${pin.cycle}`);
+    bookRows.forEach((rowText) => {
+        const row = document.createElement('div');
+        row.textContent = rowText;
+        bookEl.appendChild(row);
+    });
+    bookEl.style.display = bookRows.length ? 'block' : 'none';
 
     const eraNames = (pin.eras || [])
         .map((eid) => state.eras.find((e) => e.id === eid)?.name)
@@ -1501,6 +1676,7 @@ function openNewPinModal(xPercent, yPercent) {
     document.getElementById('pinName').value = '';
     document.getElementById('pinFaction').value = state.selectedFaction || state.factions[0].id;
     document.getElementById('pinBook').value = '';
+    document.getElementById('pinCycle').value = '';
     document.getElementById('pinStatus').value = 'Прочитано';
     document.getElementById('pinNotes').value = '';
     const newPinLink = document.getElementById('pinLink');
@@ -1513,6 +1689,7 @@ function openNewPinModal(xPercent, yPercent) {
     renderPinErasChecklist(defEra);
     document.getElementById('deletePinBtn').style.display = 'none';
     document.getElementById('pinModal').style.display = 'flex';
+    markFormClean('pinModal');
     if (!IS_MOBILE) document.getElementById('pinName').focus();
 }
 
@@ -1521,7 +1698,9 @@ function openEditPinModal(pin) {
     document.getElementById('modalTitle').textContent = t('modalPinTitleEdit');
     document.getElementById('pinName').value = pin.name;
     document.getElementById('pinFaction').value = pin.faction;
-    document.getElementById('pinBook').value = pin.book;
+    const parsedBook = splitLegacyBook(pin);
+    document.getElementById('pinBook').value = parsedBook.book;
+    document.getElementById('pinCycle').value = parsedBook.cycle;
     document.getElementById('pinStatus').value = pin.status;
     document.getElementById('pinNotes').value = pin.notes;
     const editPinLink = document.getElementById('pinLink');
@@ -1533,6 +1712,7 @@ function openEditPinModal(pin) {
     renderPinErasChecklist(pin.eras || [state.eras[0].id]);
     document.getElementById('deletePinBtn').style.display = 'block';
     document.getElementById('pinModal').style.display = 'flex';
+    markFormClean('pinModal');
 }
 
 function savePin() {
@@ -1546,6 +1726,7 @@ function savePin() {
         name,
         faction: document.getElementById('pinFaction').value,
         book: document.getElementById('pinBook').value.trim(),
+        cycle: document.getElementById('pinCycle').value.trim(),
         eras: checkedEras,
         status: document.getElementById('pinStatus').value,
         notes: document.getElementById('pinNotes').value.trim(),
@@ -1584,7 +1765,7 @@ function renderLabels() {
         el.className = 'map-label' + (state.mode === 'label' ? ' editable' : '');
         el.dataset.xp = lbl.xPercent;
         el.dataset.yp = lbl.yPercent;
-        el.dataset.size = lbl.size || 14;
+        el.dataset.size = LABEL_FONT_SIZE;
         el.textContent = lbl.text;
         if (state.mode === 'label') {
             el.onmousedown = (e) => {
@@ -1644,9 +1825,9 @@ function openNewLabelModal(xPercent, yPercent) {
     state.pendingCoords = { xPercent, yPercent };
     document.getElementById('labelModalTitle').textContent = t('modalLabelTitleNew');
     document.getElementById('labelTextInput').value = '';
-    document.getElementById('labelSizeInput').value = 14;
     document.getElementById('deleteLabelBtn').style.display = 'none';
     document.getElementById('labelModal').style.display = 'flex';
+    markFormClean('labelModal');
     if (!IS_MOBILE) document.getElementById('labelTextInput').focus();
 }
 
@@ -1654,16 +1835,16 @@ function openEditLabelModal(lbl) {
     state.editingLabelId = lbl.id;
     document.getElementById('labelModalTitle').textContent = t('modalLabelTitleEdit');
     document.getElementById('labelTextInput').value = lbl.text;
-    document.getElementById('labelSizeInput').value = lbl.size || 14;
     document.getElementById('deleteLabelBtn').style.display = 'block';
     document.getElementById('labelModal').style.display = 'flex';
+    markFormClean('labelModal');
     if (!IS_MOBILE) document.getElementById('labelTextInput').focus();
 }
 
 function saveLabel() {
     const inp = document.getElementById('labelTextInput');
     const text = inp.value.trim();
-    const size = parseInt(document.getElementById('labelSizeInput').value) || 14;
+    const size = LABEL_FONT_SIZE;
 
     if (!text) {
         inp.focus();
@@ -2073,7 +2254,7 @@ function openHelpModal() {
             ],
         },
     ];
-    body.innerHTML = sections
+    body.innerHTML = `<p class="help-intro">${escapeHtml(t('helpIntro'))}</p>` + sections
         .map(
             (sec) =>
                 `<div class="help-section-title">${escapeHtml(sec.title)}</div>` +
@@ -2136,18 +2317,20 @@ function refreshOpenModalsLocale() {
 window.addEventListener(
     'keydown',
     (e) => {
-        const modals = ['confirmModal', 'helpModal', 'pinViewModal', 'pinModal', 'factionModal', 'eraModal', 'labelModal'];
+        const modals = ['unsavedModal', 'confirmModal', 'helpModal', 'pinViewModal', 'pinModal', 'factionModal', 'eraModal', 'labelModal'];
         const openModalId = modals.find((id) => document.getElementById(id).style.display === 'flex');
         const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
 
         if (e.key === 'Escape' && openModalId) {
             e.preventDefault();
-            closeModal(openModalId);
+            if (openModalId === 'unsavedModal') resolveUnsaved(false);
+            else requestClose(openModalId);
             return;
         }
         if (e.key === 'Enter' && openModalId && document.activeElement.tagName !== 'TEXTAREA') {
             e.preventDefault();
-            if (openModalId === 'confirmModal') document.getElementById('confirmOkBtn').click();
+            if (openModalId === 'unsavedModal') resolveUnsaved(true);
+            else if (openModalId === 'confirmModal') document.getElementById('confirmOkBtn').click();
             else if (openModalId === 'pinModal') savePin();
             else if (openModalId === 'factionModal') saveFaction();
             else if (openModalId === 'eraModal') saveEra();
@@ -2732,6 +2915,10 @@ mapContainer.addEventListener('touchend', (e) => {
         if (!isField(e.target)) return;
         current = e.target;
         [120, 350, 700].forEach((delay) => setTimeout(reveal, delay));
+    });
+    /* Поле растёт при печати (заметки) — держим его нижний край над клавиатурой */
+    document.addEventListener('input', (e) => {
+        if (current && e.target === current) setTimeout(reveal, 0);
     });
     document.addEventListener('focusout', () => {
         current = null;
