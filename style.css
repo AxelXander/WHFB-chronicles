@@ -1279,7 +1279,7 @@ body.is-mobile .header {
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    gap: 7px;
+    gap: 11px;
     text-align: left;
 }
 body.is-mobile .header-logo {
@@ -1295,7 +1295,7 @@ body.is-mobile .header h1 {
 }
 html[lang='en'] body.is-mobile .header h1 {
     white-space: nowrap;
-    font-size: 11px;
+    font-size: 9.6px;
     letter-spacing: 0;
     line-height: 1.15;
 }
@@ -1528,6 +1528,7 @@ body.is-mobile .mob-bottom-actions {
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 100%;
+    display: none;
 }
 .help-intro {
     margin: 0 0 6px;
@@ -1663,6 +1664,15 @@ body.is-mobile .mob-bottom-actions {
 .lib-rename:hover {
     color: var(--gold-bright);
 }
+/* 30.12: на телефоне карандаш виден только у отмеченной книги */
+body.is-mobile .lib-book .lib-rename {
+    opacity: 0;
+    pointer-events: none;
+}
+body.is-mobile .lib-book.checked .lib-rename {
+    opacity: 1;
+    pointer-events: auto;
+}
 .lib-add {
     display: flex;
     flex-wrap: wrap;
@@ -1739,11 +1749,14 @@ body.is-mobile .lib-modal .lib-list {
     z-index: 0;
     pointer-events: none;
     border-radius: 2px;
+    /* 30.12: за тёмной тенью — чуть более светлая подложка, иначе тень сливается с фоном */
     box-shadow:
         0 0 0 1px rgba(0, 0, 0, 0.95),
-        0 0 4px 1px rgba(0, 0, 0, 0.95),
-        0 0 30px 9px rgba(0, 0, 0, 0.9),
-        0 24px 64px 24px rgba(0, 0, 0, 0.8);
+        0 0 5px 1px rgba(0, 0, 0, 0.95),
+        0 0 26px 8px rgba(0, 0, 0, 0.92),
+        0 20px 58px 20px rgba(0, 0, 0, 0.85),
+        0 0 120px 46px rgba(64, 71, 82, 0.55),
+        0 0 200px 96px rgba(48, 54, 64, 0.4);
 }
 /* Светлая кромка по краю карты: без неё чёрная тень на почти чёрном фоне не читается */
 #mapShadow::after {
@@ -1929,33 +1942,14 @@ body.is-mobile .map-container {
     color: var(--gold-bright);
 }
 
-/* --- 30.12: атмосферные курсоры для ПК (только мышь, телефон не затрагивает) --- */
+/* --- 30.12: атмосферные курсоры только на карте; в меню и окнах — стандартные --- */
 @media (hover: hover) and (pointer: fine) {
-    body,
     .map-container {
         cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M3.2%201.6%20L3.2%2019.4%20L7.7%2015%20L10.7%2021.4%20L13.8%2020.1%20L10.9%2013.8%20L16.9%2013.8%20Z%22%20fill%3D%22%23efe4cc%22%20stroke%3D%22%23181310%22%20stroke-width%3D%221.5%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M5.9%209.6%20L5.9%2015.2%22%20stroke%3D%22%23b9975b%22%20stroke-width%3D%221%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E") 3 2, default;
     }
-    a,
-    button,
-    .btn,
-    label,
-    select,
-    summary,
-    .list-item,
-    .pin,
-    .lib-book,
-    .lib-cycle-head,
-    .suggest-item,
-    .era-pick-item,
-    .era-pick-btn,
-    .color-picker-rect {
+    .map-container .pin,
+    .map-container .map-label.editable {
         cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M11%203.1c-1.05%200-1.9.85-1.9%201.9v8.1l-1.35-1.3c-.75-.72-1.9-.66-2.55.2-.6.8-.5%201.9.2%202.55l4.15%203.9c.6.58%201.4.9%202.2.9h4.35c1.25%200%202.3-.85%202.55-2.05l.95-4.35c.2-.95-.5-1.85-1.45-1.95-.35-.05-.7.05-1%20.2V9.8c0-.95-.75-1.7-1.7-1.7-.3%200-.6.08-.85.22V7.2c0-.95-.75-1.7-1.7-1.7-.3%200-.58.08-.83.2V5c0-1.05-.85-1.9-1.9-1.9z%22%20fill%3D%22%23efe4cc%22%20stroke%3D%22%23181310%22%20stroke-width%3D%221.4%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") 11 3, pointer;
-    }
-    input[type='text'],
-    input[type='search'],
-    input[type='number'],
-    textarea {
-        cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20stroke%3D%22%23181310%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M6.6%204.6h10.8M6.6%2019.4h10.8M12%204.6v14.8%22%2F%3E%3C%2Fg%3E%3Cg%20stroke%3D%22%23efe4cc%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M6.6%204.6h10.8M6.6%2019.4h10.8M12%204.6v14.8%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 12 12, text;
     }
     .map-container.mode-view {
         cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%201.8%20L15.4%205.6%20L12.9%205.6%20L12.9%2011.1%20L18.4%2011.1%20L18.4%208.6%20L22.2%2012%20L18.4%2015.4%20L18.4%2012.9%20L12.9%2012.9%20L12.9%2018.4%20L15.4%2018.4%20L12%2022.2%20L8.6%2018.4%20L11.1%2018.4%20L11.1%2012.9%20L5.6%2012.9%20L5.6%2015.4%20L1.8%2012%20L5.6%208.6%20L5.6%2011.1%20L11.1%2011.1%20L11.1%205.6%20L8.6%205.6%20Z%22%20fill%3D%22%23efe4cc%22%20stroke%3D%22%23181310%22%20stroke-width%3D%221.3%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") 12 12, grab;

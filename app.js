@@ -409,6 +409,19 @@ function isModalCooldown() {
     return Date.now() - modalClosedAt < 350;
 }
 
+/* 30.12: если палец ведёт по внутреннему списку (например, библиотека), прокрутку не блокируем */
+function hasScrollableBox(target, stopAt) {
+    let node = target;
+    while (node && node !== stopAt) {
+        if (node.nodeType === 1) {
+            const st = getComputedStyle(node);
+            if (/(auto|scroll)/.test(st.overflowY) && node.scrollHeight > node.clientHeight + 1) return true;
+        }
+        node = node.parentElement;
+    }
+    return false;
+}
+
 document.querySelectorAll('.modal-overlay').forEach((overlay) => {
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
@@ -434,7 +447,8 @@ document.querySelectorAll('.modal-overlay').forEach((overlay) => {
         'touchmove',
         (e) => {
             const modalBox = overlay.querySelector('.modal');
-            if (e.target === overlay || !modalBox || modalBox.scrollHeight <= modalBox.clientHeight) {
+            const innerScroll = hasScrollableBox(e.target, overlay);
+            if (e.target === overlay || !modalBox || (!innerScroll && modalBox.scrollHeight <= modalBox.clientHeight)) {
                 e.preventDefault();
             }
             e.stopPropagation();
@@ -1311,7 +1325,7 @@ function syncOverlayPositions() {
     const w = baseCanvas.width || 1000;
     const h = baseCanvas.height || 1000;
     const touchMap = typeof IS_MOBILE !== 'undefined' && IS_MOBILE;
-    const pinFactor = touchMap ? Math.min(Math.max(scale, 0.55), 1) : 1;
+    const pinFactor = touchMap ? Math.min(Math.max(scale, 0.55), 1.18) : 1;
     document.querySelectorAll('#pinsLayer .pin').forEach((el) => {
         const xp = parseFloat(el.dataset.xp);
         const yp = parseFloat(el.dataset.yp);
@@ -1636,6 +1650,16 @@ function renderPins() {
                 }
             };
             el.ontouchend = (e) => {
+                /* 30.12: второй палец (щипок) не должен открывать флажок */
+                if (wasMultiTouch || e.touches.length > 0 || Date.now() < suppressTapUntil) {
+                    clearTimeout(dragHoldTimer);
+                    el.classList.remove('highlight');
+                    hideToast();
+                    draggedItem = null;
+                    isDragArmed = false;
+                    if (e.cancelable) e.preventDefault();
+                    return;
+                }
                 if (draggedItem && draggedItem.obj === pin && !dragMoved) {
                     e.preventDefault();
                     e.stopPropagation();
@@ -2032,6 +2056,7 @@ function renderLabels() {
             };
             el.onclick = (e) => {
                 e.stopPropagation();
+                if (Date.now() < suppressTapUntil) return;
                 if (!dragMoved) openEditLabelModal(lbl);
             };
         }
@@ -2557,7 +2582,7 @@ function refreshOpenModalsLocale() {
 window.addEventListener(
     'keydown',
     (e) => {
-        const modals = ['unsavedModal', 'confirmModal', 'helpModal', 'pinViewModal', 'pinModal', 'factionModal', 'eraModal', 'labelModal', 'libraryModal', 'bookEditModal'];
+        const modals = ['unsavedModal', 'confirmModal', 'bookEditModal', 'libraryModal', 'helpModal', 'pinViewModal', 'pinModal', 'factionModal', 'eraModal', 'labelModal'];
         const openModalId = modals.find((id) => document.getElementById(id).style.display === 'flex');
         const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
 
@@ -2859,6 +2884,7 @@ function isAnyOverlayOpen() {
 }
 
 // Сенсорное управление: 1 палец (обзор / заливка протягиванием / тап), 2 пальца (щипок)
+let suppressTapUntil = 0;
 let touchStartDist = 0,
     touchStartScale = 1,
     isTouchPanning = false,
@@ -2928,6 +2954,7 @@ mapContainer.addEventListener(
             }
         } else if (mapTouches.length >= 2) {
             wasMultiTouch = true;
+            suppressTapUntil = Date.now() + 500;
             clearTimeout(paintDelayTimer);
             pendingPaintTarget = null;
             isTouchPanning = false;
