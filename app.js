@@ -276,12 +276,15 @@ const formReaders = {
     eraModal: () =>
         JSON.stringify([document.getElementById('eraNameInput').value, document.getElementById('eraYearInput').value]),
     labelModal: () => JSON.stringify([document.getElementById('labelTextInput').value]),
+    /* 30.12: в библиотеке черновик отметок сравниваем с сохранённым списком */
+    libraryModal: () => (libDraftDirty() ? 'dirty' : 'clean'),
 };
 const formSavers = {
     pinModal: () => savePin(),
     factionModal: () => saveFaction(),
     eraModal: () => saveEra(),
     labelModal: () => saveLabel(),
+    libraryModal: () => saveLibraryChanges(),
 };
 let unsavedModalSource = null;
 
@@ -295,6 +298,8 @@ function isFormDirty(id) {
 
 function openUnsavedDialog(id) {
     unsavedModalSource = id;
+    const text = document.getElementById('unsavedText');
+    if (text) text.textContent = id === 'libraryModal' ? t('unsavedLibraryText') : t('unsavedText');
     const modal = document.getElementById('unsavedModal');
     if (modal) modal.style.display = 'flex';
 }
@@ -2601,7 +2606,7 @@ window.addEventListener(
             e.preventDefault();
             if (openModalId === 'unsavedModal') resolveUnsaved(false);
             else if (openModalId === 'bookEditModal') closeBookEditor();
-            else if (openModalId === 'libraryModal') closeLibraryModal();
+            else if (openModalId === 'libraryModal') requestClose('libraryModal');
             else requestClose(openModalId);
             return;
         }
@@ -3307,6 +3312,17 @@ function libDraftResync() {
         if (libDraft.has(key)) next.add(key);
     });
     libDraft = next;
+}
+
+/* 30.12: черновик отметок отличается от сохранённого списка — перед закрытием спрашиваем */
+function libDraftDirty() {
+    if (!libDraft) return false;
+    const saved = libraryList()
+        .map((b) => libKey(b.n, b.c))
+        .sort()
+        .join('\n');
+    const draft = Array.from(libDraft).sort().join('\n');
+    return saved !== draft;
 }
 
 function syncLibraryHeads() {
@@ -4055,6 +4071,7 @@ function openLibraryModal() {
     libDraftStart();
     renderLibrary();
     updateLibraryCounter();
+    markFormClean('libraryModal');
     modal.style.display = 'flex';
 }
 

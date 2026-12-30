@@ -139,6 +139,7 @@ const I18N_DICT = {
         emptyPinsHint: 'Пока пусто. Добавьте первое событие или книгу.',
         unsavedTitle: 'Сохранить изменения?',
         unsavedText: 'В карточке есть несохранённые изменения.',
+        unsavedLibraryText: 'В библиотеке есть несохранённые отметки книг.',
         btnDontSave: 'Не сохранять',
 
         modeLabelTitle: 'Подпись региона',
@@ -394,6 +395,7 @@ const I18N_DICT = {
         emptyPinsHint: 'Nothing yet. Add your first event or book.',
         unsavedTitle: 'Save changes?',
         unsavedText: 'This card has unsaved changes.',
+        unsavedLibraryText: 'The library has unsaved book marks.',
         btnDontSave: "Don't save",
 
         modeLabelTitle: 'Region label',

@@ -104,7 +104,7 @@ body {
     color: var(--gold-bright);
     text-transform: uppercase;
     letter-spacing: 1px;
-    font-weight: normal;
+    font-weight: 700;
     white-space: nowrap;
 }
 html[lang='en'] .header h1 {
@@ -743,6 +743,7 @@ canvas {
     font-family: 'Lora', Georgia, serif;
     position: absolute;
     transform: translate(-50%, -50%);
+    will-change: transform;
     color: #2b1d0e;
     font-weight: 700;
     letter-spacing: 1.1px;
@@ -763,18 +764,15 @@ canvas {
     color: #f2e2bd;
     letter-spacing: 0.6px;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
-    box-shadow:
-        0 0 0 1px rgba(185, 151, 91, 0.95),
-        0 1px 4px rgba(0, 0, 0, 0.7);
+    box-shadow: inset 0 0 0 1px rgba(185, 151, 91, 0.95);
     transition:
-        transform 0.12s ease,
-        background 0.12s ease;
+        background-color 0.12s ease,
+        color 0.12s ease;
 }
 .map-label.editable:hover {
-    background: rgba(60, 48, 30, 0.88);
-    box-shadow:
-        0 0 0 1px var(--gold-bright),
-        0 2px 8px rgba(0, 0, 0, 0.8);
+    background-color: rgba(60, 48, 30, 0.88);
+    box-shadow: inset 0 0 0 1px var(--gold-bright);
+    color: #fff1cd;
 }
 .map-label.highlight {
     transform: translate(-50%, -50%) scale(1.22);
@@ -1286,9 +1284,9 @@ body.is-mobile .scroll-box::-webkit-scrollbar-thumb {
     background-clip: padding-box;
 }
 body.is-mobile .header {
-    height: calc(56px + env(safe-area-inset-top));
-    padding-top: max(10px, env(safe-area-inset-top));
-    padding-bottom: 10px;
+    height: calc(48px + env(safe-area-inset-top));
+    padding-top: max(6px, env(safe-area-inset-top));
+    padding-bottom: 6px;
     padding-left: calc(max(10px, env(safe-area-inset-left)) + 44px);
     padding-right: 8px;
     display: flex;
@@ -1341,12 +1339,16 @@ body.is-mobile .stats-bar {
 }
 body.is-mobile .stat-lbl {
     font-size: 11.5px;
-    gap: 3px;
+    gap: 5px;
     letter-spacing: 0;
+}
+body.is-mobile .stat-col:last-child .stat-lbl {
+    gap: 5px;
 }
 body.is-mobile .stat-ico {
     font-size: 9px;
-    width: 9px;
+    width: 11px;
+    min-width: 11px;
 }
 
 /* На телефоне поля ввода — 13px в покое и 16px при фокусе: iOS не зумит, а поля не крупнее подписей */
@@ -1764,12 +1766,13 @@ body.is-mobile .lib-modal .lib-list {
     z-index: 0;
     pointer-events: none;
     border-radius: 2px;
-    /* 30.12: компактная тень — тёмный контур, короткое пятно и узкая светлая кромка снаружи */
+    /* 30.12: тёмный контур, короткая тень и вслед за ней толстый светлый слой */
     box-shadow:
         0 0 0 1px rgba(0, 0, 0, 0.9),
         0 2px 8px 2px rgba(0, 0, 0, 0.85),
-        0 0 16px 3px rgba(0, 0, 0, 0.55),
-        0 0 22px 4px rgba(70, 78, 90, 0.45);
+        0 0 14px 2px rgba(0, 0, 0, 0.5),
+        0 0 20px 7px rgba(226, 221, 208, 0.34),
+        0 0 34px 15px rgba(206, 200, 186, 0.18);
 }
 /* Светлая кромка по краю карты: без неё чёрная тень на почти чёрном фоне не читается */
 #mapShadow::after {
@@ -1873,6 +1876,34 @@ body.is-mobile .lib-modal .lib-list {
     width: 100%;
     margin-top: 8px;
 }
+/* 30.12: нижние кнопки библиотеки — одна строка на ПК, столбик на телефоне */
+.lib-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+.lib-actions-main {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+body.is-mobile .lib-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-top: 10px;
+}
+body.is-mobile .lib-actions-main {
+    margin-left: 0;
+    gap: 8px;
+}
+body.is-mobile .lib-actions-main > .btn {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
 /* 11. Английский заголовок в шапке одного размера с русским */
 html[lang='en'] .header h1 {
     font-size: 16px;
@@ -2004,4 +2035,26 @@ body.is-mobile #libraryModal {
 }
 body.is-mobile #libraryModal .lib-modal {
     max-height: 100%;
+}
+
+/* 6. Справка на телефоне: описание идёт строкой, подсказка по управлению — значком под ним */
+body.is-mobile .help-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 7px 9px;
+}
+body.is-mobile .help-key {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: normal;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(185, 151, 91, 0.16);
+    border: 1px solid rgba(185, 151, 91, 0.42);
+}
+body.is-mobile .help-modal-body {
+    gap: 6px;
 }
