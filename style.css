@@ -1766,13 +1766,13 @@ body.is-mobile .lib-modal .lib-list {
     z-index: 0;
     pointer-events: none;
     border-radius: 2px;
-    /* 30.12: тёмный контур, короткая тень и вслед за ней толстый светлый слой */
+    /* 30.12: тёмный контур, короткая тень и узкая светлая кромка вслед за ней */
     box-shadow:
         0 0 0 1px rgba(0, 0, 0, 0.9),
         0 2px 8px 2px rgba(0, 0, 0, 0.85),
-        0 0 14px 2px rgba(0, 0, 0, 0.5),
-        0 0 20px 7px rgba(226, 221, 208, 0.34),
-        0 0 34px 15px rgba(206, 200, 186, 0.18);
+        0 0 10px 1px rgba(0, 0, 0, 0.55),
+        0 0 7px 1px rgba(226, 221, 208, 0.34),
+        0 0 12px 2px rgba(206, 200, 186, 0.16);
 }
 /* Светлая кромка по краю карты: без неё чёрная тень на почти чёрном фоне не читается */
 #mapShadow::after {
@@ -1890,18 +1890,38 @@ body.is-mobile .lib-modal .lib-list {
     margin-left: auto;
 }
 body.is-mobile .lib-actions {
-    flex-direction: column;
+    flex-direction: row;
     align-items: stretch;
-    gap: 8px;
+    flex-wrap: nowrap;
+    gap: 6px;
     margin-top: 10px;
+}
+body.is-mobile .lib-actions > .lib-del-btn {
+    flex: 0 0 auto;
 }
 body.is-mobile .lib-actions-main {
     margin-left: 0;
-    gap: 8px;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
 }
 body.is-mobile .lib-actions-main > .btn {
     flex: 1 1 0;
     min-width: 0;
+}
+body.is-mobile .lib-actions .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    padding: 0 8px;
+    white-space: nowrap;
+}
+
+/* 30.12: в английском режиме слова короче — подписи статусов смещаем на 2 px влево от центра колонки */
+html[lang='en'] .stat-col {
+    position: relative;
+    left: -2px;
 }
 
 /* 11. Английский заголовок в шапке одного размера с русским */
@@ -2007,6 +2027,14 @@ body.is-mobile .map-container {
     .map-container.mode-label #mapWrapper {
         cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23181310%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%226.6%22%2F%3E%3Cpath%20d%3D%22M12%202.4V8M12%2016v5.6M2.4%2012H8M16%2012h5.6%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23efe4cc%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%226.6%22%2F%3E%3Cpath%20d%3D%22M12%202.4V8M12%2016v5.6M2.4%2012H8M16%2012h5.6%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.1%22%20fill%3D%22%23b9975b%22%2F%3E%3C%2Fsvg%3E") 12 12, crosshair;
     }
+}
+
+/* 30.12: на ПК в веб-сборке шапка как в десктопной версии — полный заголовок и подзаголовок */
+.header-subtitle {
+    display: block;
+}
+.h1-short {
+    display: none;
 }
 
 /* 30.12: заголовок и подзаголовок — на телефоне короткие, полное название скрыто */
