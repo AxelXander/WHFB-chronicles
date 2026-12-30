@@ -486,7 +486,7 @@ body.is-mobile .wiki-open-btn {
     border: 1px solid #453a2d;
     border-radius: 5px;
     padding: 8px 6px;
-    font-size: 12px;
+    font-size: 13px;
     color: var(--text-main);
     margin-bottom: 8px;
 }
@@ -503,6 +503,9 @@ body.is-mobile .wiki-open-btn {
     justify-content: center;
     gap: 5px;
     white-space: nowrap;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.1px;
 }
 .stat-col:last-child .stat-lbl {
     gap: 2px;
@@ -690,7 +693,7 @@ canvas {
 
 .pin {
     position: absolute;
-    transform: translate(-50%, -100%);
+    transform: translate(-50%, -100%) scale(var(--pin-scale, 1));
     cursor: pointer;
     z-index: 5;
     filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
@@ -1285,16 +1288,28 @@ body.is-mobile .header-logo {
     height: 24px;
 }
 body.is-mobile .header h1 {
-    white-space: normal;
-    font-size: 12.5px;
-    letter-spacing: 0.4px;
+    white-space: nowrap;
+    font-size: 12px;
+    letter-spacing: 0.2px;
     line-height: 1.15;
 }
 html[lang='en'] body.is-mobile .header h1 {
-    white-space: normal;
+    white-space: nowrap;
     font-size: 11px;
-    letter-spacing: 0.2px;
+    letter-spacing: 0;
     line-height: 1.15;
+}
+body.is-mobile .header-subtitle {
+    white-space: nowrap;
+}
+.header-subtitle-short {
+    display: none;
+}
+body.is-mobile .header-subtitle {
+    display: none;
+}
+body.is-mobile .header-subtitle-short {
+    display: block;
 }
 body.is-mobile .lang-fab {
     top: max(10px, env(safe-area-inset-top));
@@ -1306,7 +1321,17 @@ body.is-mobile .lang-fab {
 }
 
 body.is-mobile .stats-bar {
-    font-size: 10px;
+    font-size: 11px;
+    padding: 7px 4px;
+}
+body.is-mobile .stat-lbl {
+    font-size: 11.5px;
+    gap: 3px;
+    letter-spacing: 0;
+}
+body.is-mobile .stat-ico {
+    font-size: 9px;
+    width: 9px;
 }
 
 /* На телефоне поля ввода — 13px в покое и 16px при фокусе: iOS не зумит, а поля не крупнее подписей */
@@ -1585,26 +1610,55 @@ body.is-mobile .mob-bottom-actions {
     cursor: pointer;
 }
 .lib-book {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 6px;
     font-size: 11px;
     color: var(--text-main);
-    padding: 2px 0 2px 18px;
+    padding: 3px 0;
     cursor: pointer;
+}
+.lib-book input {
+    margin-top: 2px;
+}
+.lib-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+.lib-name {
+    font-size: 12px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+.lib-sub {
+    font-size: 10px;
+    line-height: 1.35;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
 }
 .lib-meta {
     font-size: 10px;
     color: var(--text-muted);
 }
 .lib-rename {
-    margin-left: auto;
+    align-self: center;
     padding: 0 4px;
     color: #b0a390;
     font-size: 12px;
     line-height: 1;
     cursor: pointer;
     flex-shrink: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s ease;
+}
+.lib-book.checked .lib-rename,
+.lib-book:hover .lib-rename {
+    opacity: 1;
+    pointer-events: auto;
 }
 .lib-rename:hover {
     color: var(--gold-bright);
@@ -1638,11 +1692,44 @@ body.is-mobile .mob-bottom-actions {
 body.is-mobile .modal {
     max-height: calc(100% - 24px);
 }
-body.is-mobile .lib-list {
-    max-height: 38vh;
-}
 body.is-mobile .lib-modal {
     width: 100%;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100% - 16px);
+    overflow: hidden;
+    padding: 12px 12px 10px;
+}
+body.is-mobile .lib-modal .pin-view-header {
+    flex: 0 0 auto;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--panel-bg);
+    padding-bottom: 6px;
+    border-bottom: 1px solid #453a2d;
+    margin-bottom: 6px;
+}
+body.is-mobile .lib-modal .pin-view-header h2 {
+    margin-bottom: 0;
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+body.is-mobile .lib-modal .lib-hint,
+body.is-mobile .lib-modal #libSearch,
+body.is-mobile .lib-modal .lib-toolbar,
+body.is-mobile .lib-modal .lib-count,
+body.is-mobile .lib-modal .lib-add-btn,
+body.is-mobile .lib-modal .lib-source {
+    flex: 0 0 auto;
+}
+body.is-mobile .lib-modal .lib-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
 }
 
 /* --- 30.12: правки по замечаниям --- */
@@ -1651,10 +1738,22 @@ body.is-mobile .lib-modal {
     position: absolute;
     z-index: 0;
     pointer-events: none;
+    border-radius: 2px;
     box-shadow:
-        0 0 0 1px rgba(0, 0, 0, 0.6),
-        0 0 12px 2px rgba(0, 0, 0, 0.85),
-        0 18px 46px 14px rgba(0, 0, 0, 0.8);
+        0 0 0 1px rgba(0, 0, 0, 0.95),
+        0 0 4px 1px rgba(0, 0, 0, 0.95),
+        0 0 30px 9px rgba(0, 0, 0, 0.9),
+        0 24px 64px 24px rgba(0, 0, 0, 0.8);
+}
+/* Светлая кромка по краю карты: без неё чёрная тень на почти чёрном фоне не читается */
+#mapShadow::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 2px;
+    box-shadow:
+        inset 0 0 0 1px rgba(232, 210, 168, 0.12),
+        inset 0 1px 0 rgba(255, 244, 222, 0.06);
 }
 /* 3. Копирование заливки из другой эпохи */
 .era-copy-row {
@@ -1662,9 +1761,85 @@ body.is-mobile .lib-modal {
     gap: 6px;
     align-items: stretch;
 }
-.era-copy-row select {
-    flex: 1;
+.era-pick {
+    position: relative;
+    flex: 1 1 auto;
     min-width: 0;
+    display: flex;
+}
+.era-pick-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 8px;
+    background: var(--input-bg);
+    color: var(--text-main);
+    border: 1px solid #453a2d;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.25;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+.era-pick-btn:hover {
+    border-color: var(--gold-bright);
+}
+.era-pick-btn.active {
+    border-color: var(--gold-bright);
+    box-shadow: inset 0 0 0 1px rgba(201, 168, 107, 0.4);
+}
+.era-pick-caret {
+    flex-shrink: 0;
+    color: var(--gold-bright);
+    font-size: 10px;
+}
+.era-pick-menu {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 2px);
+    z-index: 30;
+    max-height: 190px;
+    overflow-y: auto;
+    background: var(--panel-bg);
+    border: 1px solid var(--border-gold);
+    border-radius: 4px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.85);
+    padding: 3px;
+}
+.era-pick-menu.open {
+    display: block;
+}
+.era-pick-item {
+    display: block;
+    width: 100%;
+    padding: 6px 7px;
+    background: none;
+    border: 0;
+    border-radius: 3px;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.3;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+.era-pick-item:hover,
+.era-pick-item.selected {
+    background: rgba(201, 168, 107, 0.16);
+    color: var(--gold-bright);
+}
+.era-copy-go {
+    flex: 0 0 auto;
 }
 /* 7. Кнопка добавления книги в библиотеке */
 .lib-add-btn {
@@ -1752,4 +1927,46 @@ body.is-mobile .map-container {
 }
 .lib-add-cycle:hover {
     color: var(--gold-bright);
+}
+
+/* --- 30.12: атмосферные курсоры для ПК (только мышь, телефон не затрагивает) --- */
+@media (hover: hover) and (pointer: fine) {
+    body,
+    .map-container {
+        cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M3.2%201.6%20L3.2%2019.4%20L7.7%2015%20L10.7%2021.4%20L13.8%2020.1%20L10.9%2013.8%20L16.9%2013.8%20Z%22%20fill%3D%22%23efe4cc%22%20stroke%3D%22%23181310%22%20stroke-width%3D%221.5%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M5.9%209.6%20L5.9%2015.2%22%20stroke%3D%22%23b9975b%22%20stroke-width%3D%221%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E") 3 2, default;
+    }
+    a,
+    button,
+    .btn,
+    label,
+    select,
+    summary,
+    .list-item,
+    .pin,
+    .lib-book,
+    .lib-cycle-head,
+    .suggest-item,
+    .era-pick-item,
+    .era-pick-btn,
+    .color-picker-rect {
+        cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M11%203.1c-1.05%200-1.9.85-1.9%201.9v8.1l-1.35-1.3c-.75-.72-1.9-.66-2.55.2-.6.8-.5%201.9.2%202.55l4.15%203.9c.6.58%201.4.9%202.2.9h4.35c1.25%200%202.3-.85%202.55-2.05l.95-4.35c.2-.95-.5-1.85-1.45-1.95-.35-.05-.7.05-1%20.2V9.8c0-.95-.75-1.7-1.7-1.7-.3%200-.6.08-.85.22V7.2c0-.95-.75-1.7-1.7-1.7-.3%200-.58.08-.83.2V5c0-1.05-.85-1.9-1.9-1.9z%22%20fill%3D%22%23efe4cc%22%20stroke%3D%22%23181310%22%20stroke-width%3D%221.4%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") 11 3, pointer;
+    }
+    input[type='text'],
+    input[type='search'],
+    input[type='number'],
+    textarea {
+        cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20stroke%3D%22%23181310%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M6.6%204.6h10.8M6.6%2019.4h10.8M12%204.6v14.8%22%2F%3E%3C%2Fg%3E%3Cg%20stroke%3D%22%23efe4cc%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M6.6%204.6h10.8M6.6%2019.4h10.8M12%204.6v14.8%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 12 12, text;
+    }
+    .map-container.mode-view {
+        cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%201.8%20L15.4%205.6%20L12.9%205.6%20L12.9%2011.1%20L18.4%2011.1%20L18.4%208.6%20L22.2%2012%20L18.4%2015.4%20L18.4%2012.9%20L12.9%2012.9%20L12.9%2018.4%20L15.4%2018.4%20L12%2022.2%20L8.6%2018.4%20L11.1%2018.4%20L11.1%2012.9%20L5.6%2012.9%20L5.6%2015.4%20L1.8%2012%20L5.6%208.6%20L5.6%2011.1%20L11.1%2011.1%20L11.1%205.6%20L8.6%205.6%20Z%22%20fill%3D%22%23efe4cc%22%20stroke%3D%22%23181310%22%20stroke-width%3D%221.3%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") 12 12, grab;
+    }
+    .map-container.panning,
+    .map-container.mode-view:active {
+        cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%201.8%20L15.4%205.6%20L12.9%205.6%20L12.9%2011.1%20L18.4%2011.1%20L18.4%208.6%20L22.2%2012%20L18.4%2015.4%20L18.4%2012.9%20L12.9%2012.9%20L12.9%2018.4%20L15.4%2018.4%20L12%2022.2%20L8.6%2018.4%20L11.1%2018.4%20L11.1%2012.9%20L5.6%2012.9%20L5.6%2015.4%20L1.8%2012%20L5.6%208.6%20L5.6%2011.1%20L11.1%2011.1%20L11.1%205.6%20L8.6%205.6%20Z%22%20fill%3D%22%23e2cf9f%22%20stroke%3D%22%23181310%22%20stroke-width%3D%221.3%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.7%22%20fill%3D%22%23b9975b%22%20stroke%3D%22%23181310%22%20stroke-width%3D%220.9%22%2F%3E%3C%2Fsvg%3E") 12 12, grabbing !important;
+    }
+    .map-container.mode-pin #mapWrapper,
+    .map-container.mode-fill #mapWrapper,
+    .map-container.mode-label #mapWrapper {
+        cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23181310%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%226.6%22%2F%3E%3Cpath%20d%3D%22M12%202.4V8M12%2016v5.6M2.4%2012H8M16%2012h5.6%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23efe4cc%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%226.6%22%2F%3E%3Cpath%20d%3D%22M12%202.4V8M12%2016v5.6M2.4%2012H8M16%2012h5.6%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.1%22%20fill%3D%22%23b9975b%22%2F%3E%3C%2Fsvg%3E") 12 12, crosshair;
+    }
 }

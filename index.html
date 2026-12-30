@@ -36,7 +36,12 @@
     <body>
         <button id="mobileMenuToggle" class="mobile-menu-btn" title="Свернуть / развернуть меню" data-i18n-aria-label="menuToggleTitle" aria-label="Свернуть / развернуть меню">☰</button>
         <button id="helpBtn" class="help-fab" onclick="openHelpModal()" data-i18n-title="helpBtnTitle" data-i18n-aria-label="helpBtnTitle" title="Справка и управление" aria-label="Справка и управление">?</button>
-        <button id="langToggleBtn" class="lang-fab" onclick="toggleLanguage()" title="Switch language" data-i18n-aria-label="langSwitchTitle" aria-label="Switch language">RU</button>
+        <button
+            id="langToggleBtn"
+            class="lang-fab"
+            onclick="toggleLanguage()"
+            data-i18n-title="langSwitchTitle"
+            title="Switch language" data-i18n-aria-label="langSwitchTitle" aria-label="Switch language">RU</button>
 
         <div class="sidebar">
             <div class="header">
@@ -44,6 +49,7 @@
                 <div class="header-titles">
                     <h1>Летопись Старого Света</h1>
                     <div class="header-subtitle" data-i18n="headerSubtitle">Трекер чтения по Warhammer Fantasy</div>
+                    <div class="header-subtitle header-subtitle-short" data-i18n="headerSubtitleShort">Трекер чтения по WHFB</div>
                 </div>
             </div>
 
@@ -55,6 +61,8 @@
                             class="btn btn-sm"
                             id="resetPinFiltersBtn"
                             data-i18n="btnResetFilters"
+                            data-i18n-title="tipResetFilters"
+                            title="Сбросить поиск, фильтры и выбранные фракцию с эпохой"
                             onclick="resetPinFilters()"
                         >
                             Сброс фильтров
@@ -186,10 +194,22 @@
                     </div>
                     <div class="tool-box" id="fillBox">
                         <div style="display: flex; gap: 6px">
-                            <button class="btn active" id="fillActionAdd" onclick="setFillAction('add')">
+                            <button
+                            class="btn active"
+                            id="fillActionAdd"
+                            data-i18n-title="tipFillAdd"
+                            title="Заливать выбранные регионы цветом фракции"
+                            onclick="setFillAction('add')"
+                        >
                                 <span class="tool-sym">+</span><span data-i18n="fillAdd">Добавить</span>
                             </button>
-                            <button class="btn" id="fillActionRemove" onclick="setFillAction('remove')">
+                            <button
+                            class="btn"
+                            id="fillActionRemove"
+                            data-i18n-title="tipFillRemove"
+                            title="Убирать заливку с регионов"
+                            onclick="setFillAction('remove')"
+                        >
                                 <span class="tool-sym">−</span><span data-i18n="fillRemove">Убрать</span>
                             </button>
                         </div>
@@ -206,7 +226,13 @@
                 <div>
                     <div class="section-title">
                         <span data-i18n="secFactions">3. Фракции</span>
-                        <button class="btn btn-sm" data-i18n="btnNewFaction" onclick="openFactionModal()">
+                        <button
+                            class="btn btn-sm"
+                            data-i18n="btnNewFaction"
+                            data-i18n-title="tipNewFaction"
+                            title="Создать фракцию: название, цвет, эпохи"
+                            onclick="openFactionModal()"
+                        >
                             + Новая
                         </button>
                     </div>
@@ -300,10 +326,23 @@
                         >
                             📥 Загрузить файл настроек
                         </button>
-                        <button class="btn" data-i18n="btnSaveJson" onclick="exportData()">
+                        <button
+                            class="btn"
+                            data-i18n="btnSaveJson"
+                            data-i18n-title="tipSaveJson"
+                            title="Сохранить все данные карты в файл"
+                            onclick="exportData()"
+                        >
                             💾 Скачать файл настроек (бэкап)
                         </button>
-                        <button class="btn" id="btnLibrary" data-i18n="btnLibrary" onclick="openLibraryModal()">📚 Библиотека книг</button>
+                        <button
+                            class="btn"
+                            id="btnLibrary"
+                            data-i18n="btnLibrary"
+                            data-i18n-title="tipLibrary"
+                            title="Выбрать книги для подсказок в карточке флажка"
+                            onclick="openLibraryModal()"
+                        >📚 Библиотека книг</button>
                         <button
                             class="btn"
                             id="btnLoadDemo"
@@ -318,6 +357,8 @@
                             class="btn btn-danger"
                             id="btnClearPaint"
                             data-i18n="btnClearPaint"
+                            data-i18n-title="tipClearPaint"
+                            title="Очистить заливку текущей эпохи"
                             onclick="confirmClearEraPaint()"
                         >
                             🧹 Сброс заливки эпохи
@@ -598,8 +639,26 @@
                 <div class="form-group" id="eraCopyGroup" style="display: none">
                     <label data-i18n="lblEraCopyFrom">Скопировать заливку из эпохи</label>
                     <div class="era-copy-row">
-                        <select id="eraCopyFrom"></select>
-                        <button class="btn btn-sm" data-i18n="btnEraCopy" onclick="copyEraPaint()">
+                        <div class="era-pick">
+                            <button
+                                type="button"
+                                class="era-pick-btn"
+                                id="eraCopyBtn"
+                                aria-haspopup="listbox"
+                                aria-expanded="false"
+                                onclick="toggleEraCopyMenu(event)"
+                            >
+                                <span id="eraCopyLabel">—</span><span class="era-pick-caret">▾</span>
+                            </button>
+                            <div class="era-pick-menu" id="eraCopyMenu" role="listbox"></div>
+                        </div>
+                        <button
+                            class="btn btn-sm era-copy-go"
+                            data-i18n="btnEraCopy"
+                            data-i18n-title="tipEraCopy"
+                            title="Перенести заливку выбранной эпохи в эту"
+                            onclick="copyEraPaint()"
+                        >
                             Скопировать
                         </button>
                     </div>

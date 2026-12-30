@@ -769,31 +769,97 @@ function switchEra() {
 }
 
 /* 30.12: копирование заливки из другой эпохи — не нужно раскрашивать карту заново */
+let eraCopyValue = '';
+let pendingEraCopyFrom = '';
+
+function eraCopyLabel(era) {
+    if (!era) return '';
+    return era.year ? `${era.name} • ${era.year}` : era.name;
+}
+
 function fillEraCopySelect(currentId) {
-    const select = document.getElementById('eraCopyFrom');
     const group = document.getElementById('eraCopyGroup');
-    if (!select || !group) return;
-    select.innerHTML = '';
-    state.eras
-        .filter((era) => era.id !== currentId)
-        .forEach((era) => {
-            const option = document.createElement('option');
-            option.value = era.id;
-            option.textContent = era.year ? `${era.name} • ${era.year}` : era.name;
-            select.appendChild(option);
+    const menu = document.getElementById('eraCopyMenu');
+    const label = document.getElementById('eraCopyLabel');
+    if (!group || !menu || !label) return;
+    const list = state.eras.filter((era) => era.id !== currentId);
+    menu.innerHTML = '';
+    const preferred = pendingEraCopyFrom || eraCopyValue;
+    eraCopyValue = list.some((era) => era.id === preferred) ? preferred : (list[0] ? list[0].id : '');
+    list.forEach((era) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'era-pick-item';
+        row.setAttribute('role', 'option');
+        row.dataset.id = era.id;
+        row.textContent = eraCopyLabel(era);
+        row.addEventListener('mousedown', (e) => e.preventDefault());
+        row.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            eraCopyValue = era.id;
+            updateEraCopyLabel();
+            closeEraCopyMenu();
         });
-    group.style.display = currentId && select.children.length ? 'flex' : 'none';
+        menu.appendChild(row);
+    });
+    updateEraCopyLabel();
+    group.style.display = list.length ? 'block' : 'none';
+    const btn = document.getElementById('eraCopyBtn');
+    if (btn) btn.classList.toggle('active', Boolean(currentId === null && pendingEraCopyFrom));
+}
+
+function updateEraCopyLabel() {
+    const label = document.getElementById('eraCopyLabel');
+    const menu = document.getElementById('eraCopyMenu');
+    const era = state.eras.find((item) => item.id === eraCopyValue);
+    if (label) label.textContent = era ? eraCopyLabel(era) : t('eraCopyNoOther');
+    if (menu) Array.from(menu.children).forEach((row) => row.classList.toggle('selected', row.dataset.id === eraCopyValue));
+}
+
+function toggleEraCopyMenu(event) {
+    if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+    const menu = document.getElementById('eraCopyMenu');
+    const btn = document.getElementById('eraCopyBtn');
+    if (!menu) return;
+    const open = !menu.classList.contains('open');
+    menu.classList.toggle('open', open);
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function closeEraCopyMenu() {
+    const menu = document.getElementById('eraCopyMenu');
+    const btn = document.getElementById('eraCopyBtn');
+    if (menu) menu.classList.remove('open');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+document.addEventListener('mousedown', (e) => {
+    if (e.target && e.target.closest && !e.target.closest('.era-pick')) closeEraCopyMenu();
+});
+
+function eraPaintMap(eraId) {
+    const map = (state.eraProvinces || {})[eraId] || {};
+    return Object.keys(map).length ? map : null;
 }
 
 function copyEraPaint() {
-    const select = document.getElementById('eraCopyFrom');
-    if (!select || !state.editingEraId) return;
-    const sourceId = select.value;
-    const targetId = state.editingEraId;
-    if (!sourceId || sourceId === targetId) return showToast(t('toastEraCopyNoSource'));
-    const sourceMap = (state.eraProvinces || {})[sourceId] || {};
-    if (!Object.keys(sourceMap).length) return showToast(t('toastEraCopyEmpty'));
+    const sourceId = eraCopyValue;
+    if (!sourceId) return showToast(t('toastEraCopyNoSource'));
     const sourceEra = state.eras.find((era) => era.id === sourceId);
+    const sourceMap = eraPaintMap(sourceId);
+    if (!sourceMap) return showToast(t('toastEraCopyEmpty'));
+    if (!state.editingEraId) {
+        pendingEraCopyFrom = sourceId;
+        const btn = document.getElementById('eraCopyBtn');
+        if (btn) btn.classList.add('active');
+        return showToast(t('toastEraCopyPending', { from: sourceEra ? sourceEra.name : '' }));
+    }
+    const targetId = state.editingEraId;
+    if (sourceId === targetId) return showToast(t('toastEraCopyNoSource'));
     const targetEra = state.eras.find((era) => era.id === targetId);
     openConfirm(t('confirmCopyEra', { from: sourceEra ? sourceEra.name : '', to: targetEra ? targetEra.name : '' }), () => {
         pushHistory();
@@ -810,6 +876,9 @@ function copyEraPaint() {
 
 function openEraModal(era = null) {
     state.editingEraId = era ? era.id : null;
+    pendingEraCopyFrom = '';
+    eraCopyValue = '';
+    closeEraCopyMenu();
     document.getElementById('eraModalTitle').textContent = era ? t('modalEraTitleEdit') : t('modalEraTitleNew');
     document.getElementById('eraNameInput').value = era ? era.name : '';
     document.getElementById('eraYearInput').value = era && era.year ? era.year : '';
@@ -839,6 +908,19 @@ function saveEra() {
     } else {
         const id = 'era_' + Date.now();
         state.eras.push({ id, name, year });
+        if (pendingEraCopyFrom) {
+            const sourceMap = eraPaintMap(pendingEraCopyFrom);
+            if (sourceMap) {
+                const copy = {};
+                Object.keys(sourceMap).forEach((provinceId) => {
+                    copy[provinceId] = sourceMap[provinceId];
+                });
+                state.eraProvinces = state.eraProvinces || {};
+                state.eraProvinces[id] = copy;
+                showToast(t('toastEraCopied'));
+            }
+            pendingEraCopyFrom = '';
+        }
         state.activeEra = id;
         const eraSearchEl = document.getElementById('eraSearch');
         if (eraSearchEl && eraSearchEl.value) {
@@ -1228,11 +1310,15 @@ function setMode(newMode) {
 function syncOverlayPositions() {
     const w = baseCanvas.width || 1000;
     const h = baseCanvas.height || 1000;
+    const touchMap = typeof IS_MOBILE !== 'undefined' && IS_MOBILE;
+    const pinFactor = touchMap ? Math.min(Math.max(scale, 0.55), 1) : 1;
     document.querySelectorAll('#pinsLayer .pin').forEach((el) => {
         const xp = parseFloat(el.dataset.xp);
         const yp = parseFloat(el.dataset.yp);
         el.style.left = Math.round(panX + (xp / 100) * w * scale) + 'px';
         el.style.top = Math.round(panY + (yp / 100) * h * scale) + 'px';
+        if (touchMap) el.style.setProperty('--pin-scale', pinFactor.toFixed(3));
+        else el.style.removeProperty('--pin-scale');
     });
     document.querySelectorAll('#labelsLayer .map-label').forEach((el) => {
         const xp = parseFloat(el.dataset.xp);
@@ -1241,8 +1327,8 @@ function syncOverlayPositions() {
         el.style.left = panX + (xp / 100) * w * scale + 'px';
         el.style.top = panY + (yp / 100) * h * scale + 'px';
         const touch = typeof IS_MOBILE !== 'undefined' && IS_MOBILE;
-        const sizeFactor = Math.min(Math.max(scale, touch ? 0.85 : 0.9), touch ? 1.1 : 1.2);
-        el.style.fontSize = Math.max(10, Math.round(baseSize * sizeFactor)) + 'px';
+        const sizeFactor = Math.min(Math.max(scale, touch ? 0.6 : 0.9), touch ? 1.0 : 1.2);
+        el.style.fontSize = Math.max(touch ? 8 : 10, Math.round(baseSize * sizeFactor)) + 'px';
     });
 }
 
@@ -3661,33 +3747,7 @@ function renderLibrary() {
         wrap.appendChild(head);
 
         books.forEach((b) => {
-            const row = document.createElement('label');
-            row.className = 'lib-book';
-            const bcb = document.createElement('input');
-            bcb.type = 'checkbox';
-            bcb.checked = libHas(b.n, b.c);
-            bcb.onchange = () => libToggle(b.n, b.c, bcb.checked);
-            const name = document.createElement('span');
-            name.textContent = libBookLabel(b);
-            const meta = document.createElement('span');
-            meta.className = 'lib-meta';
-            meta.textContent = [libAuthorName(b.a), b.y ? String(b.y) : '', libTypeName(b.t)].filter(Boolean).join(' · ');
-            row.appendChild(bcb);
-            row.appendChild(name);
-            if (meta.textContent) row.appendChild(meta);
-            row.appendChild(
-                libEditBtn({
-                    mode: 'edit',
-                    key: b._cat ? b._key : '',
-                    added: b._added ? b._id : '',
-                    name: b.n,
-                    cycle: b.c,
-                    author: b.a,
-                    year: b.y,
-                    type: b.t,
-                }),
-            );
-            wrap.appendChild(row);
+            wrap.appendChild(libBookRow(b, { key: b._cat ? b._key : '', added: b._added ? b._id : '' }));
         });
         box.appendChild(wrap);
     });
@@ -3704,32 +3764,7 @@ function renderLibrary() {
         head.appendChild(title);
         wrap.appendChild(head);
         custom.forEach((b) => {
-            const row = document.createElement('label');
-            row.className = 'lib-book';
-            const bcb = document.createElement('input');
-            bcb.type = 'checkbox';
-            bcb.checked = true;
-            bcb.onchange = () => libToggle(b.n, b.c, false);
-            const name = document.createElement('span');
-            name.textContent = libBookLabel(b);
-            const meta = document.createElement('span');
-            meta.className = 'lib-meta';
-            meta.textContent = [libAuthorName(b.a), b.y ? String(b.y) : '', libTypeName(b.t)].filter(Boolean).join(' · ');
-            row.appendChild(bcb);
-            row.appendChild(name);
-            if (meta.textContent) row.appendChild(meta);
-            row.appendChild(
-                libEditBtn({
-                    mode: 'edit',
-                    custom: b,
-                    name: b.n,
-                    cycle: b.c,
-                    author: b.a,
-                    year: b.y,
-                    type: b.t,
-                }),
-            );
-            wrap.appendChild(row);
+            wrap.appendChild(libBookRow(b, { custom: b }));
         });
         box.appendChild(wrap);
     }
@@ -3740,6 +3775,91 @@ function renderLibrary() {
         empty.textContent = t('libraryEmpty');
         box.appendChild(empty);
     }
+}
+
+function libCycleFromLabel(text) {
+    const q = String(text || '')
+        .trim()
+        .toLowerCase();
+    if (!q) return '';
+    const hit = libraryCycleList().find(
+        (c) => String(c.n || '').toLowerCase() === q || String(c.o || '').toLowerCase() === q,
+    );
+    return hit ? hit.n : cleanBookField(text);
+}
+
+function libAuthorFromEn(text) {
+    const value = String(text || '').trim();
+    if (!value) return '';
+    return value
+        .split(/,\s*/)
+        .map((name) => {
+            const key = name.trim();
+            const hit = Object.keys(LIB_AUTHORS_EN).find((ru) => LIB_AUTHORS_EN[ru].toLowerCase() === key.toLowerCase());
+            return hit || key;
+        })
+        .join(', ');
+}
+
+function libTypeFromEn(text) {
+    const value = String(text || '').trim();
+    if (!value) return '';
+    const hit = Object.keys(LIB_TYPE_EN).find((ru) => String(LIB_TYPE_EN[ru]).toLowerCase() === value.toLowerCase());
+    return hit || value;
+}
+
+function libBookRow(b, opts) {
+    const options = opts || {};
+    const row = document.createElement('label');
+    row.className = 'lib-book';
+    const bcb = document.createElement('input');
+    bcb.type = 'checkbox';
+    bcb.checked = options.custom ? true : libHas(b.n, b.c);
+    const syncChecked = () => row.classList.toggle('checked', bcb.checked);
+    bcb.onchange = () => {
+        if (options.custom) bcb.checked = false;
+        else libToggle(b.n, b.c, bcb.checked);
+        syncChecked();
+    };
+    syncChecked();
+
+    const text = document.createElement('span');
+    text.className = 'lib-text';
+    const name = document.createElement('span');
+    name.className = 'lib-name';
+    name.textContent = libLang() === 'en' ? b.o || b.n : b.n;
+    text.appendChild(name);
+    const cycleOrig = (libraryCycleList().find((c) => c.n === b.c) || {}).o || '';
+    const subParts = [
+        libLang() === 'en' ? '' : b.o || '',
+        libAuthorName(b.a),
+        b.y ? String(b.y) : '',
+        libTypeName(b.t),
+    ].filter(Boolean);
+    if (subParts.length) {
+        const meta = document.createElement('span');
+        meta.className = 'lib-sub';
+        meta.textContent = subParts.join(' · ');
+        text.appendChild(meta);
+    }
+    row.appendChild(bcb);
+    row.appendChild(text);
+    row.appendChild(
+        libEditBtn({
+            mode: 'edit',
+            key: options.key || '',
+            added: options.added || '',
+            custom: options.custom || null,
+            name: b.n,
+            orig: b.o || '',
+            cycle: b.c,
+            cycleOrig: cycleOrig,
+            author: b.a,
+            year: b.y,
+            type: b.t,
+        }),
+    );
+    return row;
 }
 
 function libEditBtn(ctx) {
@@ -3779,15 +3899,17 @@ function openBookEditor(ctx) {
     const modal = document.getElementById('bookEditModal');
     if (!modal) return;
     bookEditCtx = ctx || { mode: 'add' };
+    bookEditCtx.lang = libLang();
+    const en = bookEditCtx.lang === 'en';
     const set = (id, value) => {
         const el = document.getElementById(id);
         if (el) el.value = value === null || value === undefined ? '' : String(value);
     };
-    set('bookEditName', bookEditCtx.name || '');
-    set('bookEditCycle', bookEditCtx.cycle || '');
-    set('bookEditAuthor', bookEditCtx.author || '');
+    set('bookEditName', en ? bookEditCtx.orig || bookEditCtx.name : bookEditCtx.name || '');
+    set('bookEditCycle', en ? bookEditCtx.cycleOrig || bookEditCtx.cycle : bookEditCtx.cycle || '');
+    set('bookEditAuthor', en ? libAuthorName(bookEditCtx.author) : bookEditCtx.author || '');
     set('bookEditYear', bookEditCtx.year || '');
-    set('bookEditType', bookEditCtx.type || '');
+    set('bookEditType', en ? libTypeName(bookEditCtx.type) : bookEditCtx.type || '');
     const title = document.getElementById('bookEditTitle');
     if (title) title.textContent = bookEditCtx.mode === 'add' ? t('bookEditTitleNew') : t('bookEditTitleEdit');
     const del = document.getElementById('bookEditDeleteBtn');
@@ -3811,13 +3933,25 @@ function readBookEditor() {
         const el = document.getElementById(id);
         return el ? String(el.value || '').trim() : '';
     };
-    return {
+    const raw = {
         name: cleanBookField(val('bookEditName')),
         cycle: cleanBookField(val('bookEditCycle')),
         author: val('bookEditAuthor'),
         year: val('bookEditYear'),
         type: val('bookEditType'),
     };
+    if (bookEditCtx && bookEditCtx.lang === 'en') {
+        const isNew = bookEditCtx.mode === 'add';
+        return {
+            name: isNew ? raw.name : bookEditCtx.name || raw.name,
+            orig: isNew ? '' : raw.name,
+            cycle: libCycleFromLabel(raw.cycle) || (isNew ? '' : bookEditCtx.cycle || ''),
+            author: libAuthorFromEn(raw.author),
+            year: raw.year,
+            type: libTypeFromEn(raw.type),
+        };
+    }
+    return raw;
 }
 
 function libRefreshAfterEdit() {
@@ -3848,6 +3982,7 @@ function saveBookEditor() {
                 id,
                 ck: libCycleKey(target),
                 n: data.name,
+                o: data.orig || '',
                 a: data.author,
                 y: data.year,
                 t: data.type,
@@ -3855,7 +3990,7 @@ function saveBookEditor() {
             });
         }
         if (!libHas(data.name, data.cycle)) {
-            libraryList().push({ n: data.name, c: data.cycle, a: data.author, y: data.year, t: data.type });
+            libraryList().push({ n: data.name, o: data.orig || '', c: data.cycle, a: data.author, y: data.year, t: data.type });
         }
     } else if (bookEditCtx.added) {
         const item = extra.added.find((x) => x.id === bookEditCtx.added);
@@ -3863,6 +3998,7 @@ function saveBookEditor() {
             const oldName = item.n;
             const oldCycle = item.c || bookEditCtx.cycle;
             item.n = data.name;
+            if (data.orig !== undefined) item.o = data.orig;
             item.a = data.author;
             item.y = data.year;
             item.t = data.type;
@@ -3879,6 +4015,7 @@ function saveBookEditor() {
         const oldName = item.n;
         const oldCycle = item.c || '';
         item.n = data.name;
+        if (data.orig !== undefined) item.o = data.orig;
         item.c = data.cycle;
         item.a = data.author;
         item.y = data.year;
@@ -3894,6 +4031,7 @@ function saveBookEditor() {
                 id,
                 ck: libCycleKey(target),
                 n: data.name,
+                o: data.orig || '',
                 a: data.author,
                 y: data.year,
                 t: data.type,
@@ -3902,6 +4040,7 @@ function saveBookEditor() {
         } else {
             const ed = extra.edits[bookEditCtx.key] || {};
             ed.n = data.name;
+            if (data.orig !== undefined) ed.o = data.orig;
             ed.c = data.cycle || oldCycle;
             ed.a = data.author;
             ed.y = data.year;
@@ -3951,7 +4090,9 @@ function renameLibraryBook(oldName, oldCycle) {
             key: hit._cat ? hit._key : '',
             added: hit._added ? hit._id : '',
             name: hit.n,
+            orig: hit.o || '',
             cycle: hit.c,
+            cycleOrig: (libraryCycleList().find((c) => c.n === hit.c) || {}).o || '',
             author: hit.a,
             year: hit.y,
             type: hit.t,
@@ -3964,7 +4105,9 @@ function renameLibraryBook(oldName, oldCycle) {
             mode: 'edit',
             custom,
             name: custom.n,
+            orig: custom.o || '',
             cycle: custom.c,
+            cycleOrig: (libraryCycleList().find((c) => c.n === custom.c) || {}).o || '',
             author: custom.a,
             year: custom.y,
             type: custom.t,
