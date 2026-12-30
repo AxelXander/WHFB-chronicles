@@ -237,7 +237,7 @@
                     <div class="stats-bar" id="readingStats">
                         <div class="stat-col">
                             <span class="stat-lbl"
-                                ><i class="stat-ico">✅</i><span data-i18n="statRead">Прочитано</span></span
+                                ><i class="stat-ico stat-ico-read">✔</i><span data-i18n="statRead">Прочитано</span></span
                             ><b id="statRead">0</b>
                         </div>
                         <div class="stat-col">
@@ -261,7 +261,7 @@
                     </select>
                     <select id="filterStatus" aria-label="Фильтр по статусу чтения" onchange="renderPins()">
                         <option value="all" data-i18n="filterAll">Все статусы чтения</option>
-                        <option value="Прочитано" data-i18n="filterRead">✅ Прочитано</option>
+                        <option value="Прочитано" data-i18n="filterRead">✔ Прочитано</option>
                         <option value="Читаю" data-i18n="filterReading">📖 Читаю</option>
                         <option value="В планах" data-i18n="filterPlan">⏳ В планах</option>
                     </select>
@@ -352,6 +352,7 @@
         </div>
 
         <main class="map-container" id="mapContainer">
+            <div id="mapShadow" aria-hidden="true"></div>
             <div id="mapWrapper" aria-hidden="true">
                 <canvas id="baseCanvas"></canvas>
                 <svg id="provincesLayer"></svg>
@@ -446,10 +447,10 @@
                     ><select id="pinFaction"></select>
                 </div>
                 <div class="form-group">
-                    <label data-i18n="lblPinBook">Книга</label><input type="text" id="pinBook" list="bookSuggest" autocomplete="off" />
+                    <label data-i18n="lblPinBook">Книга</label><input type="text" id="pinBook" autocomplete="off" />
                 </div>
                 <div class="form-group">
-                    <label data-i18n="lblPinCycle">Цикл</label><input type="text" id="pinCycle" list="cycleSuggest" autocomplete="off" />
+                    <label data-i18n="lblPinCycle">Цикл</label><input type="text" id="pinCycle" autocomplete="off" />
                 </div>
                 <div class="form-group">
                     <label data-i18n="lblPinEras">Эпохи</label>
@@ -458,7 +459,7 @@
                 <div class="form-group">
                     <label data-i18n="lblPinStatus">Статус</label>
                     <select id="pinStatus">
-                        <option value="Прочитано" data-i18n="filterRead">✅ Прочитано</option>
+                        <option value="Прочитано" data-i18n="filterRead">✔ Прочитано</option>
                         <option value="Читаю" data-i18n="filterReading">📖 Читаю</option>
                         <option value="В планах" data-i18n="filterPlan">⏳ В планах</option>
                     </select>
@@ -593,6 +594,15 @@
                 <div class="form-group">
                     <label data-i18n="lblEraYear">Время / период эпохи</label>
                     <input type="text" id="eraYearInput" data-i18n-ph="eraYearPh" placeholder="Напр.: 2502-2519 ИК" />
+                </div>
+                <div class="form-group" id="eraCopyGroup" style="display: none">
+                    <label data-i18n="lblEraCopyFrom">Скопировать заливку из эпохи</label>
+                    <div class="era-copy-row">
+                        <select id="eraCopyFrom"></select>
+                        <button class="btn btn-sm" data-i18n="btnEraCopy" onclick="copyEraPaint()">
+                            Скопировать
+                        </button>
+                    </div>
                 </div>
                 <div class="modal-actions">
                     <button
@@ -739,14 +749,59 @@
                 </div>
                 <div id="libCount" class="lib-count"></div>
                 <div id="libList" class="lib-list"></div>
-                <div class="lib-add">
-                    <input type="text" id="libName" data-i18n-ph="libraryAddNamePh" placeholder="Название книги" />
-                    <input type="text" id="libCycle" data-i18n-ph="libraryAddCyclePh" placeholder="Цикл" />
-                    <button class="btn btn-sm" data-i18n="libraryAddBtn" onclick="addCustomBook()">Добавить</button>
-                </div>
+                <button
+                    class="btn btn-sm lib-add-btn"
+                    data-i18n="libraryAddBook"
+                    onclick="openBookEditor({ mode: 'add' })"
+                >
+                    ＋ Добавить книгу
+                </button>
                 <p class="lib-source" data-i18n="librarySource">
                     Список книг — по данным «Лаборатории Фантастики», fantlab.ru/work1507007
                 </p>
+            </div>
+        </div>
+
+
+        <!-- Модалка: книга библиотеки -->
+        <div class="modal-overlay" id="bookEditModal">
+            <div class="modal" style="width: 380px">
+                <h2 id="bookEditTitle" data-i18n="bookEditTitleNew">Новая книга</h2>
+                <div class="form-group">
+                    <label data-i18n="lblBookName">Название</label><input type="text" id="bookEditName" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                    <label data-i18n="lblPinCycle">Цикл</label><input type="text" id="bookEditCycle" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                    <label data-i18n="lblBookAuthor">Автор</label><input type="text" id="bookEditAuthor" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                    <label data-i18n="lblBookYear">Год</label
+                    ><input type="text" id="bookEditYear" inputmode="numeric" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                    <label data-i18n="lblBookType">Тип</label><input type="text" id="bookEditType" autocomplete="off" />
+                </div>
+                <div class="modal-actions">
+                    <button
+                        class="btn btn-danger"
+                        data-i18n="btnDelete"
+                        id="bookEditDeleteBtn"
+                        onclick="deleteEditedBook()"
+                        style="width: auto"
+                    >
+                        Удалить
+                    </button>
+                    <div style="display: flex; gap: 8px; margin-left: auto">
+                        <button class="btn" data-i18n="btnCancel" onclick="closeBookEditor()" style="width: auto">
+                            Отмена
+                        </button>
+                        <button class="btn active" data-i18n="btnSave" onclick="saveBookEditor()" style="width: auto">
+                            Сохранить
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -841,8 +896,6 @@
             </div>
         </div>
 
-        <datalist id="bookSuggest"></datalist>
-        <datalist id="cycleSuggest"></datalist>
 
         <script defer src="provinces.js?v=1.0"></script>
         <script defer src="data.js?v=1.0"></script>

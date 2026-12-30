@@ -647,16 +647,14 @@ textarea:focus {
     user-select: none;
     -webkit-user-select: none;
 }
-/* 29.12: мягкая тень по краям — карта выглядит плитой на сером фоне */
+/* 30.12: тень рисуется по краям самой карты (#mapShadow), здесь только тонкая рамка */
 .map-container::after {
     content: '';
     position: absolute;
     inset: 0;
     pointer-events: none;
     z-index: 8;
-    box-shadow:
-        inset 0 0 34px 3px rgba(0, 0, 0, 0.42),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
 }
 .map-container.mode-view {
     cursor: grab;
@@ -716,7 +714,8 @@ canvas {
     font-size: 11px;
     font-weight: bold;
     color: #fff;
-    border: 1.5px solid #fff;
+    border: 2px solid #f2ecdf;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
     white-space: nowrap;
     text-shadow: 1px 1px 2px #000;
 }
@@ -731,9 +730,9 @@ canvas {
 .pin-tail {
     width: 0;
     height: 0;
-    border-left: 5px solid transparent;
-    border-right: 5px solid transparent;
-    border-top: 7px solid #fff;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 8px solid #f2ecdf;
     margin: 0 auto;
 }
 
@@ -918,6 +917,18 @@ canvas {
     font-size: 12px;
     color: var(--text-muted);
     margin-bottom: 6px;
+}
+.pin-view-row > div {
+    margin-bottom: 6px;
+}
+.pin-view-row > div:last-child {
+    margin-bottom: 0;
+}
+.pin-view-ico {
+    display: inline-block;
+}
+.ico-flip {
+    transform: scaleX(-1);
 }
 .pin-view-notes {
     font-size: 12.5px;
@@ -1501,28 +1512,28 @@ body.is-mobile .mob-bottom-actions {
     opacity: 0.88;
 }
 #statRead {
-    color: #7c9a72;
+    color: #90b47f;
 }
 #statReading {
-    color: #b9975b;
+    color: #c9a86b;
 }
 #statPlan {
     color: #8a94a3;
 }
 .pin[data-status='read'] .pin-badge {
-    border-color: #7c9a72;
+    border-color: #90b47f;
 }
 .pin[data-status='reading'] .pin-badge {
-    border-color: #b9975b;
+    border-color: #c9a86b;
 }
 .pin[data-status='plan'] .pin-badge {
     border-color: #8a94a3;
 }
 .pin[data-status='read'] .pin-tail {
-    border-top-color: #7c9a72 !important;
+    border-top-color: #90b47f !important;
 }
 .pin[data-status='reading'] .pin-tail {
-    border-top-color: #b9975b !important;
+    border-top-color: #c9a86b !important;
 }
 .pin[data-status='plan'] .pin-tail {
     border-top-color: #8a94a3 !important;
@@ -1586,6 +1597,18 @@ body.is-mobile .mob-bottom-actions {
     font-size: 10px;
     color: var(--text-muted);
 }
+.lib-rename {
+    margin-left: auto;
+    padding: 0 4px;
+    color: #b0a390;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.lib-rename:hover {
+    color: var(--gold-bright);
+}
 .lib-add {
     display: flex;
     flex-wrap: wrap;
@@ -1620,4 +1643,113 @@ body.is-mobile .lib-list {
 }
 body.is-mobile .lib-modal {
     width: 100%;
+}
+
+/* --- 30.12: правки по замечаниям --- */
+/* 5. Тень по краям карты: слой под картой, размер и позиция обновляются из app.js */
+#mapShadow {
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+    box-shadow:
+        0 0 0 1px rgba(0, 0, 0, 0.6),
+        0 0 12px 2px rgba(0, 0, 0, 0.85),
+        0 18px 46px 14px rgba(0, 0, 0, 0.8);
+}
+/* 3. Копирование заливки из другой эпохи */
+.era-copy-row {
+    display: flex;
+    gap: 6px;
+    align-items: stretch;
+}
+.era-copy-row select {
+    flex: 1;
+    min-width: 0;
+}
+/* 7. Кнопка добавления книги в библиотеке */
+.lib-add-btn {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+}
+/* 11. Английский заголовок в шапке одного размера с русским */
+html[lang='en'] .header h1 {
+    font-size: 16px;
+    letter-spacing: 0.4px;
+}
+
+/* 11. Мобильная шапка: английский заголовок того же размера, что и русский */
+html[lang='en'] body.is-mobile .header h1 {
+    font-size: 12.5px;
+}
+/* 12. Меню не «протекает» на карту при прокрутке до края */
+body.is-mobile .sidebar,
+body.is-mobile .controls-scroll,
+body.is-mobile .scroll-box {
+    overscroll-behavior: contain;
+    overscroll-behavior-y: contain;
+}
+
+/* 9. Свой список подсказок для полей «Книга» и «Цикл» */
+.suggest-pop {
+    position: fixed;
+    z-index: 4000;
+    max-height: 210px;
+    overflow-y: auto;
+    background: var(--input-bg);
+    border: 1px solid var(--border-gold);
+    border-radius: 4px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.7);
+    padding: 2px;
+    touch-action: pan-y;
+}
+.suggest-pop .suggest-item {
+    padding: 5px 8px;
+    font-size: 12px;
+    color: var(--text-main);
+    cursor: pointer;
+    border-radius: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.suggest-pop .suggest-item.active,
+.suggest-pop .suggest-item:hover {
+    background: rgba(197, 160, 89, 0.18);
+    color: var(--gold-bright);
+}
+.suggest-pop .suggest-cycle {
+    color: var(--text-muted);
+    font-size: 10.5px;
+    margin-left: 6px;
+}
+
+/* 4. Жирная зелёная галочка «Прочитано» в статистике */
+.stat-ico-read {
+    color: #90b47f;
+    font-weight: 700;
+    font-size: 11px;
+}
+.pin-view-status .stat-ico-read {
+    margin-right: 4px;
+}
+/* 12. Никакого «отскока» страницы, когда меню прокручено до края */
+body.is-mobile,
+body.is-mobile .map-container {
+    overscroll-behavior: none;
+}
+
+/* 7. «+» у цикла: добавить книгу именно в этот цикл */
+.lib-add-cycle {
+    margin-left: auto;
+    color: #b0a390;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 0 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.lib-add-cycle:hover {
+    color: var(--gold-bright);
 }

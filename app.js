@@ -77,6 +77,7 @@ async function init() {
     }
     migrateDefaultFactionColors();
     migratePinBooks();
+    migrateLibraryEntries();
     applyStaticTranslations();
     renderEras();
     renderFactions();
@@ -200,7 +201,7 @@ const LABEL_FONT_SIZE = 13;
 let cycleFilter = '';
 
 /* 29.12: приглушаем цвет фракции у флажков на карте — без кислотных оттенков */
-function muteMapColor(hex) {
+function toneMapColor(hex, maxS, minL, maxL) {
     const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
     if (!m) return hex;
     const n = parseInt(m[1], 16);
@@ -219,8 +220,8 @@ function muteMapColor(hex) {
         else if (max === g) h = ((b - r) / d + 2) / 6;
         else h = ((r - g) / d + 4) / 6;
     }
-    s = Math.min(s, 0.38);
-    l = Math.min(0.46, Math.max(0.3, l));
+    s = Math.min(s, maxS);
+    l = Math.min(maxL, Math.max(minL, l));
     const hue = (p, q, t) => {
         if (t < 0) t += 1;
         if (t > 1) t -= 1;
@@ -242,6 +243,15 @@ function muteMapColor(hex) {
             .map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0'))
             .join('')
     );
+}
+
+function muteMapColor(hex) {
+    return toneMapColor(hex, 0.38, 0.3, 0.46);
+}
+
+/* 30.12: кружки фракций в меню чуть ярче карты, чтобы соседние цвета не сливались */
+function listColor(hex) {
+    return toneMapColor(hex, 0.56, 0.38, 0.56);
 }
 
 const formSnapshots = {};
@@ -364,10 +374,12 @@ function onCycleFilterChange() {
 function renderCycleFilter() {
     const sel = document.getElementById('filterCycle');
     if (!sel) return;
+    const inEra = (pin) => state.activeEra === 'all' || (pin.eras || []).includes(state.activeEra);
     const groups = new Map();
     state.pins.forEach((pin) => {
         const cycle = cycleFilterKey(pin);
         if (!cycle) return;
+        if (!inEra(pin)) return;
         if (!groups.has(cycle)) groups.set(cycle, new Map());
         const books = groups.get(cycle);
         const book = (pin.book || '').trim() || '#' + pin.id;
@@ -384,7 +396,9 @@ function renderCycleFilter() {
             const read = Array.from(books.values()).filter(Boolean).length;
             sel.appendChild(new Option(`${cycle} (${read}/${total})`, cycle));
         });
-    if (prev && groups.has(prev)) sel.value = prev;
+    const kept = Boolean(prev && groups.has(prev));
+    if (kept) sel.value = prev;
+    else if (prev && state.eras.length > 1) showToast(t('toastCycleReset'));
     cycleFilter = sel.value;
     sel.style.display = groups.size ? '' : 'none';
 }
@@ -541,6 +555,8 @@ function initEraSliderEvents() {
                 if (era && era.id !== state.activeEra) {
                     isEraDragging = true;
                     selectEra(era.id, false);
+                    renderPins();
+                    renderLabels();
                     isEraDragging = false;
                     if (isMob) showToast(era.year ? `${era.name} • ${era.year}` : era.name);
                 }
@@ -752,11 +768,52 @@ function switchEra() {
     selectEra(state.activeEra);
 }
 
+/* 30.12: копирование заливки из другой эпохи — не нужно раскрашивать карту заново */
+function fillEraCopySelect(currentId) {
+    const select = document.getElementById('eraCopyFrom');
+    const group = document.getElementById('eraCopyGroup');
+    if (!select || !group) return;
+    select.innerHTML = '';
+    state.eras
+        .filter((era) => era.id !== currentId)
+        .forEach((era) => {
+            const option = document.createElement('option');
+            option.value = era.id;
+            option.textContent = era.year ? `${era.name} • ${era.year}` : era.name;
+            select.appendChild(option);
+        });
+    group.style.display = currentId && select.children.length ? 'flex' : 'none';
+}
+
+function copyEraPaint() {
+    const select = document.getElementById('eraCopyFrom');
+    if (!select || !state.editingEraId) return;
+    const sourceId = select.value;
+    const targetId = state.editingEraId;
+    if (!sourceId || sourceId === targetId) return showToast(t('toastEraCopyNoSource'));
+    const sourceMap = (state.eraProvinces || {})[sourceId] || {};
+    if (!Object.keys(sourceMap).length) return showToast(t('toastEraCopyEmpty'));
+    const sourceEra = state.eras.find((era) => era.id === sourceId);
+    const targetEra = state.eras.find((era) => era.id === targetId);
+    openConfirm(t('confirmCopyEra', { from: sourceEra ? sourceEra.name : '', to: targetEra ? targetEra.name : '' }), () => {
+        pushHistory();
+        const copy = {};
+        Object.keys(sourceMap).forEach((provinceId) => {
+            copy[provinceId] = sourceMap[provinceId];
+        });
+        state.eraProvinces[targetId] = copy;
+        saveState();
+        if (state.activeEra === targetId) renderVectorProvinces();
+        showToast(t('toastEraCopied'));
+    });
+}
+
 function openEraModal(era = null) {
     state.editingEraId = era ? era.id : null;
     document.getElementById('eraModalTitle').textContent = era ? t('modalEraTitleEdit') : t('modalEraTitleNew');
     document.getElementById('eraNameInput').value = era ? era.name : '';
     document.getElementById('eraYearInput').value = era && era.year ? era.year : '';
+    fillEraCopySelect(era ? era.id : null);
     const delBtn = document.getElementById('deleteEraBtn');
     if (delBtn) delBtn.style.display = era ? 'block' : 'none';
     document.getElementById('eraModal').style.display = 'flex';
@@ -1016,7 +1073,7 @@ function renderFactions() {
             : '';
         const item = document.createElement('div');
         item.className = 'list-item' + (state.selectedFaction === f.id ? ' selected' : '');
-        item.innerHTML = `<div class="item-info"><div class="color-dot" style="background:${escapeHtml(f.color)}"></div><span title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span></div><div class="item-actions">${wikiIcon}<span class="edit-btn" title="Редактировать">✎</span></div>`;
+        item.innerHTML = `<div class="item-info"><div class="color-dot" style="background:${escapeHtml(listColor(f.color))}"></div><span title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span></div><div class="item-actions">${wikiIcon}<span class="edit-btn" title="Редактировать">✎</span></div>`;
         item.querySelector('.edit-btn').onclick = (e) => {
             e.stopPropagation();
             openFactionModal(f);
@@ -1218,10 +1275,21 @@ function clampPan() {
     }
 }
 
+/* 30.12: тень идёт по краям самой карты, а не по краю экрана */
+function syncMapShadow() {
+    const shadow = document.getElementById('mapShadow');
+    if (!shadow || !baseCanvas.width) return;
+    shadow.style.left = panX + 'px';
+    shadow.style.top = panY + 'px';
+    shadow.style.width = baseCanvas.width * scale + 'px';
+    shadow.style.height = baseCanvas.height * scale + 'px';
+}
+
 function updateTransform() {
     clampPan();
     mapWrapper.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${scale})`;
     syncOverlayPositions();
+    syncMapShadow();
 }
 
 function getCanvasCoords(e) {
@@ -1543,7 +1611,7 @@ function renderPinsList() {
             : '';
         const item = document.createElement('div');
         item.className = 'list-item';
-        item.innerHTML = `<div class="item-info"><div class="color-dot" style="background:${escapeHtml(fac.color)}"></div><span title="Найти на карте">${escapeHtml(pin.name)}</span></div><div class="item-actions">${wikiIcon}<span class="edit-btn" title="Редактировать">✎</span></div>`;
+        item.innerHTML = `<div class="item-info"><div class="color-dot" style="background:${escapeHtml(listColor(fac.color))}"></div><span title="Найти на карте">${escapeHtml(pin.name)}</span></div><div class="item-actions">${wikiIcon}<span class="edit-btn" title="Редактировать">✎</span></div>`;
         item.querySelector('.edit-btn').onclick = (e) => {
             e.stopPropagation();
             openEditPinModal(pin);
@@ -1674,7 +1742,7 @@ function openViewPinModal(pin) {
     document.getElementById('pinViewTitle').textContent = pin.name;
 
     const facBadge = document.getElementById('pinViewFaction');
-    facBadge.innerHTML = `<span class="color-dot" style="background:${escapeHtml(fac.color)}"></span><span>${escapeHtml(fac.name)}</span>`;
+    facBadge.innerHTML = `<span class="color-dot" style="background:${escapeHtml(listColor(fac.color))}"></span><span>${escapeHtml(fac.name)}</span>`;
 
     const statusKeyMap = {
         Прочитано: 'filterRead',
@@ -1686,11 +1754,16 @@ function openViewPinModal(pin) {
     const bookEl = document.getElementById('pinViewBook');
     bookEl.innerHTML = '';
     const bookRows = [];
-    if (pin.book) bookRows.push(`📘 ${t('lblPinBook')}: ${pin.book}`);
-    if (pin.cycle) bookRows.push(`📚 ${t('lblPinCycle')}: ${pin.cycle}`);
-    bookRows.forEach((rowText) => {
+    if (pin.book) bookRows.push({ ico: '📘', text: `${t('lblPinBook')}: ${pin.book}` });
+    if (pin.cycle) bookRows.push({ ico: '📚', text: `${t('lblPinCycle')}: ${pin.cycle}` });
+    bookRows.forEach((rowData) => {
         const row = document.createElement('div');
-        row.textContent = rowText;
+        row.className = 'pin-view-line';
+        const ico = document.createElement('span');
+        ico.className = 'pin-view-ico';
+        ico.textContent = rowData.ico;
+        row.appendChild(ico);
+        row.appendChild(document.createTextNode(' ' + rowData.text));
         bookEl.appendChild(row);
     });
     bookEl.style.display = bookRows.length ? 'block' : 'none';
@@ -1699,9 +1772,18 @@ function openViewPinModal(pin) {
         .map((eid) => state.eras.find((e) => e.id === eid)?.name)
         .filter(Boolean);
     const erasEl = document.getElementById('pinViewEras');
-    erasEl.textContent = eraNames.length
-        ? `📜 ${t(eraNames.length > 1 ? 'lblPinEras' : 'lblEraOne')}: ${eraNames.join(', ')}`
-        : '';
+    erasEl.textContent = '';
+    if (eraNames.length) {
+        const eraIco = document.createElement('span');
+        eraIco.className = 'pin-view-ico ico-flip';
+        eraIco.textContent = '📜';
+        erasEl.appendChild(eraIco);
+        erasEl.appendChild(
+            document.createTextNode(
+                ' ' + `${t(eraNames.length > 1 ? 'lblPinEras' : 'lblEraOne')}: ${eraNames.join(', ')}`,
+            ),
+        );
+    }
     erasEl.style.display = eraNames.length ? 'block' : 'none';
 
     const notesEl = document.getElementById('pinViewNotes');
@@ -2065,7 +2147,7 @@ function renderGlobalSearch() {
         row.className = 'list-item';
         row.tabIndex = 0;
         row.innerHTML =
-            `<div class="item-info">${dotColor ? `<div class="color-dot" style="background:${escapeHtml(dotColor)}"></div>` : ''}<span>${escapeHtml(label)}</span></div>` +
+            `<div class="item-info">${dotColor ? `<div class="color-dot" style="background:${escapeHtml(listColor(dotColor))}"></div>` : ''}<span>${escapeHtml(label)}</span></div>` +
             (hint ? `<div class="item-actions"><span>${escapeHtml(hint)}</span></div>` : '');
         const pick = () => {
             onPick();
@@ -2236,7 +2318,20 @@ function importData(event) {
                     .filter((b) => b && (b.n || b.name))
                     .map((b) => ({ n: cleanBookField(b.n || b.name), c: cleanBookField(b.c || b.cycle || '') }))
                     .filter((b) => b.n);
+                libraryCache = state.library;
                 if (typeof saveLibrary === 'function') saveLibrary();
+            }
+            if (d.libraryExtra && typeof d.libraryExtra === 'object') {
+                state.libraryExtra = {
+                    edits: d.libraryExtra.edits && typeof d.libraryExtra.edits === 'object' ? d.libraryExtra.edits : {},
+                    deleted: Array.isArray(d.libraryExtra.deleted) ? d.libraryExtra.deleted : [],
+                    added: Array.isArray(d.libraryExtra.added) ? d.libraryExtra.added : [],
+                };
+                try {
+                    localStorage.setItem('wh_library_extra', JSON.stringify(state.libraryExtra));
+                } catch (err) {
+                    /* приватный режим */
+                }
             }
             if (d.partial) {
                 showToast(t('toastPartialImport'));
@@ -2376,13 +2471,15 @@ function refreshOpenModalsLocale() {
 window.addEventListener(
     'keydown',
     (e) => {
-        const modals = ['unsavedModal', 'confirmModal', 'helpModal', 'pinViewModal', 'pinModal', 'factionModal', 'eraModal', 'labelModal'];
+        const modals = ['unsavedModal', 'confirmModal', 'helpModal', 'pinViewModal', 'pinModal', 'factionModal', 'eraModal', 'labelModal', 'libraryModal', 'bookEditModal'];
         const openModalId = modals.find((id) => document.getElementById(id).style.display === 'flex');
         const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
 
         if (e.key === 'Escape' && openModalId) {
             e.preventDefault();
             if (openModalId === 'unsavedModal') resolveUnsaved(false);
+            else if (openModalId === 'bookEditModal') closeBookEditor();
+            else if (openModalId === 'libraryModal') closeLibraryModal();
             else requestClose(openModalId);
             return;
         }
@@ -2394,6 +2491,7 @@ window.addEventListener(
             else if (openModalId === 'factionModal') saveFaction();
             else if (openModalId === 'eraModal') saveEra();
             else if (openModalId === 'labelModal') saveLabel();
+            else if (openModalId === 'bookEditModal') saveBookEditor();
             return;
         }
 
@@ -3012,7 +3110,7 @@ mapContainer.addEventListener('touchend', (e) => {
     }
 })();
 
-/* --- 29.12: библиотека книг (fantlab.ru/work1507007 + свои книги) --- */
+/* --- 30.12: библиотека книг (fantlab.ru/work1507007 + свои книги) --- */
 let libraryCache = null;
 
 function libraryList() {
@@ -3051,6 +3149,160 @@ function libHas(name, cycle) {
     return libraryList().some((b) => libKey(b.n, b.c) === key);
 }
 
+/* --- 30.12: надстройка пользователя над каталогом (правки, удаления, добавленные книги) --- */
+function libExtra() {
+    if (state.libraryExtra && typeof state.libraryExtra === 'object') return state.libraryExtra;
+    let stored = null;
+    try {
+        stored = JSON.parse(localStorage.getItem('wh_library_extra') || 'null');
+    } catch (err) {
+        stored = null;
+    }
+    const base = stored && typeof stored === 'object' ? stored : {};
+    state.libraryExtra = {
+        edits: base.edits && typeof base.edits === 'object' ? base.edits : {},
+        deleted: Array.isArray(base.deleted) ? base.deleted.slice() : [],
+        added: Array.isArray(base.added) ? base.added.slice() : [],
+    };
+    return state.libraryExtra;
+}
+
+function saveLibExtra() {
+    try {
+        localStorage.setItem('wh_library_extra', JSON.stringify(libExtra()));
+    } catch (err) {
+        /* приватный режим — правки останутся только в памяти */
+    }
+}
+
+function libCycleKey(cycle) {
+    return String((cycle && (cycle.o || cycle.n)) || '')
+        .trim()
+        .toLowerCase();
+}
+
+function libCatKey(cycle, book) {
+    return libCycleKey(cycle) + '\u0001' + String((book && (book.o || book.n)) || '')
+        .trim()
+        .toLowerCase();
+}
+
+function libField(obj, key, fallback) {
+    return Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : fallback;
+}
+
+/* Каталог с учётом правок и добавленных книг */
+function libCatalog() {
+    const extra = libExtra();
+    const deleted = new Set(extra.deleted);
+    const added = new Map();
+    extra.added.forEach((item) => {
+        if (!item || !item.n || !item.ck) return;
+        if (!added.has(item.ck)) added.set(item.ck, []);
+        added.get(item.ck).push(item);
+    });
+    const out = [];
+    libraryCycleList().forEach((cycle) => {
+        const ck = libCycleKey(cycle);
+        const books = [];
+        (cycle.b || []).forEach((book) => {
+            const key = libCatKey(cycle, book);
+            if (deleted.has(key)) return;
+            const ed = extra.edits[key] || {};
+            books.push({
+                n: libField(ed, 'n', book.n),
+                o: libField(ed, 'o', book.o || ''),
+                a: libField(ed, 'a', book.a || ''),
+                y: libField(ed, 'y', book.y || ''),
+                t: libField(ed, 't', book.t || ''),
+                c: libField(ed, 'c', cycle.n),
+                _key: key,
+                _cat: true,
+            });
+        });
+        (added.get(ck) || []).forEach((item) => {
+            books.push({
+                n: item.n,
+                o: item.o || '',
+                a: item.a || '',
+                y: item.y || '',
+                t: item.t || '',
+                c: item.c || cycle.n,
+                _key: 'add:' + item.id,
+                _id: item.id,
+                _added: true,
+            });
+        });
+        out.push({ n: cycle.n, o: cycle.o || '', key: ck, books });
+    });
+    return out;
+}
+
+function libAllBooks() {
+    const list = [];
+    libCatalog().forEach((cycle) => cycle.books.forEach((b) => list.push(b)));
+    return list;
+}
+
+function libFindCycle(name) {
+    const q = String(name || '')
+        .trim()
+        .toLowerCase();
+    if (!q) return null;
+    return (
+        libraryCycleList().find((c) => String(c.n || '').toLowerCase() === q || String(c.o || '').toLowerCase() === q) || null
+    );
+}
+
+/* 30.12: старые названия, которые встречались в сохранениях и демо */
+const LIB_NAME_FIX = { 'волк cигмара': 'Волк Сигмара' };
+
+/* Перенос выбранной книги при переименовании/смене цикла */
+function libMoveSelection(oldName, oldCycle, nextName, nextCycle) {
+    const cycle = nextCycle || oldCycle || '';
+    let touched = false;
+    libraryList().forEach((b) => {
+        if (b.n === oldName && (b.c || '') === (oldCycle || '')) {
+            b.n = nextName;
+            b.c = cycle;
+            touched = true;
+        }
+    });
+    let pinTouched = 0;
+    state.pins.forEach((p) => {
+        if ((p.book || '').trim() === oldName) {
+            p.book = nextName;
+            if (!p.cycle || p.cycle === oldCycle) p.cycle = cycle;
+            pinTouched++;
+        }
+    });
+    if (touched) saveLibrary();
+    if (pinTouched) saveState();
+    return touched || pinTouched > 0;
+}
+
+/* 30.12: миграция выбранных книг после обновления каталога (английские названия → русские) */
+function migrateLibraryEntries() {
+    const list = libraryList();
+    if (!list.length) return;
+    const all = libAllBooks();
+    const known = new Set(all.map((b) => libKey(b.n, b.c)));
+    let changed = false;
+    list.forEach((item) => {
+        if (known.has(libKey(item.n, item.c))) return;
+        const fixed = LIB_NAME_FIX[String(item.n || '').toLowerCase()] || item.n;
+        const hit =
+            all.find((b) => b.n === fixed) ||
+            all.find((b) => String(b.o || '').toLowerCase() === String(fixed || '').toLowerCase());
+        if (hit && libKey(hit.n, hit.c) !== libKey(item.n, item.c)) {
+            item.n = hit.n;
+            item.c = hit.c;
+            changed = true;
+        }
+    });
+    if (changed) saveLibrary();
+}
+
 function libSetMany(items, on) {
     const list = libraryList();
     const keys = new Set(items.map((it) => libKey(it.n, it.c)));
@@ -3060,6 +3312,7 @@ function libSetMany(items, on) {
         });
     } else {
         state.library = list.filter((b) => !keys.has(libKey(b.n, b.c)));
+        libraryCache = state.library;
     }
     saveLibrary();
     refreshBookSuggestions();
@@ -3072,10 +3325,7 @@ function libToggle(name, cycle, on) {
 }
 
 function selectAllLibrary() {
-    const items = [];
-    libraryCycleList().forEach((cycle) => {
-        (cycle.b || []).forEach((b) => items.push({ n: b.n, c: cycle.n }));
-    });
+    const items = libAllBooks().map((b) => ({ n: b.n, c: b.c }));
     libSetMany(items, true);
 }
 
@@ -3089,53 +3339,298 @@ function updateLibraryCounter() {
     if (el) el.textContent = `${t('librarySelected')}: ${libraryList().length}`;
 }
 
-/* Подсказки для полей «Книга» и «Цикл»: выбранные книги + уже отмеченные на карте */
-function refreshBookSuggestions() {
-    const books = new Set();
-    const cycles = new Set();
-    libraryList().forEach((b) => {
-        if (b.n) books.add(b.n);
-        if (b.c) cycles.add(b.c);
-    });
-    (state.pins || []).forEach((p) => {
-        if (p.book) books.add(p.book);
-        if (p.cycle) cycles.add(p.cycle);
-    });
-    const fill = (id, values) => {
-        const dl = document.getElementById(id);
-        if (!dl) return;
-        dl.innerHTML = '';
-        Array.from(values)
-            .sort((a, b) => a.localeCompare(b, 'ru'))
-            .forEach((v) => {
-                const o = document.createElement('option');
-                o.value = v;
-                dl.appendChild(o);
-            });
-    };
-    fill('bookSuggest', books);
-    fill('cycleSuggest', cycles);
+/* --- 30.12: язык библиотеки, авторы и типы --- */
+const LIB_TYPE_EN = {
+    'роман': 'novel',
+    'повесть': 'novella',
+    'рассказ': 'short story',
+    'микрорассказ': 'flash fiction',
+    'антология': 'anthology',
+    'сборник': 'collection',
+    'энциклопедия/справочник': 'reference',
+    'прочее': 'other',
+    'комикс': 'comic',
+    'графический роман': 'graphic novel',
+    'артбук': 'artbook',
+};
+
+const LIB_AUTHORS_EN = {
+    'Аарон Розенберг': 'Aaron Rosenberg',
+    'Алан Меррет': 'Alan Merrett',
+    'Алекс Стюарт': 'Alex Stewart',
+    'Бен Каунтер': 'Ben Counter',
+    'Бен Маккаллум': 'Ben McCallum',
+    'Брайан Стэблфорд': 'Brian Stableford',
+    'Бруно Ли': 'Bruno Lee',
+    'Гай Хейли': 'Guy Haley',
+    'Гордон Ренни': 'Gordon Rennie',
+    'Грэм Лион': 'Graeme Lyon',
+    'Грэм Макнилл': 'Graham McNeill',
+    'Гэв Торп': 'Gav Thorpe',
+    'Дариус Хинкс': 'Darius Hinks',
+    'Джастин Д. Хилл': 'Justin D. Hill',
+    'Джастин Хантер': 'Justin Hunter',
+    'Джеймс Уоллис': 'James Wallis',
+    'Джон Браннер': 'John Brunner',
+    'Джонатан Грин': 'Jonathan Green',
+    'Джордан Эллингер': 'Jordan Ellinger',
+    'Джош Рейнольдс': 'Josh Reynolds',
+    'Дэвид Бишоп': 'David Bishop',
+    'Дэвид Гаймер': 'David Guymer',
+    'Дэвид С. Гарнетт': 'David S. Garnett',
+    'Дэн Абнетт': 'Dan Abnett',
+    'К. Л. Вернер': 'C. L. Werner',
+    'Ким Ньюман': 'Kim Newman',
+    'Кирон Гиллен': 'Kieron Gillen',
+    'Крис Гэмболд': 'Chris Gambold',
+    'Крис Райт': 'Chris Wraight',
+    'Крэйг Макинтош': 'Craig Mackintosh',
+    'Лори Голдинг': 'Laurie Goulding',
+    'Майк Ли': 'Mike Lee',
+    'Мариян фон Штауфер': 'Marijan von Staufer',
+    'Марк Гаскойн': 'Marc Gascoigne',
+    'Марк Лэтэм': 'Mark Latham',
+    'Митчелл Сканлон': 'Mitchell Scanlon',
+    'Мэтт Ральфс': 'Matt Ralphs',
+    'Мэтт Форбек': 'Matt Forbeck',
+    'Натан Лонг': 'Nathan Long',
+    'Неизвестный составитель': 'Unknown compiler',
+    'Ник Винсент': 'Nick Vincent',
+    'Ник Кайм': 'Nick Kyme',
+    'Нил Макинтош': 'Neil McIntosh',
+    'Пол Дэвис': 'Paul Davies',
+    'Ричард Ли Байерс': 'Richard Lee Byers',
+    'Ричард Солтер': 'Richard Salter',
+    'Ричард Уильямс': 'Richard Williams',
+    'Ричард Форд': 'Richard Ford',
+    'Роб Сандерс': 'Rob Sanders',
+    'Роберт Эрл': 'Robert Earl',
+    'Робин Д. Лоуз': 'Robin D. Laws',
+    'Сара Коуквелл': 'Sarah Cawkwell',
+    'Стивен Сэвил': 'Steven Savile',
+    'Уильям Кинг': 'William King',
+    'Фил Келли': 'Phil Kelly',
+    'Фрэнк Кавалло': 'Frank Cavallo',
+    'Эван Дикен': 'Evan Dicken',
+    'Энди Джонс': 'Andy Jones',
+    'Энди Смайлли': 'Andy Smillie',
+    'Энди Хоар': 'Andy Hoare',
+    'Энди Холл': 'Andy Hall',
+    'Энтони Рейнольдс': 'Anthony Reynolds',
+    'Ян Брилл': 'Ian Brill',
+    'Ян Эджингтон': 'Ian Edginton',
+};
+
+function libLang() {
+    return typeof currentLang !== 'undefined' && currentLang === 'en' ? 'en' : 'ru';
 }
 
+function libAuthorName(author) {
+    if (!author || libLang() !== 'en') return author;
+    return String(author)
+        .split(/,\s*/)
+        .map((name) => LIB_AUTHORS_EN[name.trim()] || name.trim())
+        .join(', ');
+}
+
+function libTypeName(type) {
+    if (!type || libLang() !== 'en') return type;
+    return LIB_TYPE_EN[type] || type;
+}
+
+function libBookLabel(book) {
+    if (libLang() === 'en') return book.o || book.n;
+    return book.o && book.o !== book.n ? `${book.n} / ${book.o}` : book.n;
+}
+
+function libCycleLabel(cycle) {
+    if (libLang() === 'en') return cycle.o || cycle.n;
+    return cycle.o && cycle.o !== cycle.n ? `${cycle.n} / ${cycle.o}` : cycle.n;
+}
+
+function libSearchText(book) {
+    return [book.n, book.o, book.a, libAuthorName(book.a), libTypeName(book.t), libBookLabel(book)]
+        .join(' ')
+        .toLowerCase();
+}
+
+function libDisplayBook(name) {
+    const hit = libAllBooks().find((b) => b.n === name);
+    if (!hit) return name;
+    return libLang() === 'en' ? hit.o || hit.n : name;
+}
+
+function libDisplayCycle(name) {
+    const hit = libraryCycleList().find((c) => c.n === name || c.o === name);
+    if (!hit) return name;
+    return libLang() === 'en' ? hit.o || hit.n : hit.n;
+}
+
+/* --- 30.12: собственный список подсказок для «Книга» и «Цикл» (datalist на телефоне не открывался) --- */
+let bookSuggestEl = null;
+let bookSuggestInput = null;
+let bookSuggestItems = [];
+let bookSuggestIndex = -1;
+
+function bookSuggestValues(kind) {
+    const map = new Map();
+    if (kind === 'book') {
+        libraryList().forEach((b) => {
+            if (b.n) map.set(b.n, libDisplayBook(b.n));
+        });
+        (state.pins || []).forEach((p) => {
+            if (p.book && !map.has(p.book)) map.set(p.book, p.book);
+        });
+    } else {
+        libraryList().forEach((b) => {
+            if (b.c && !map.has(b.c)) map.set(b.c, libDisplayCycle(b.c));
+        });
+        (state.pins || []).forEach((p) => {
+            if (p.cycle && !map.has(p.cycle)) map.set(p.cycle, p.cycle);
+        });
+    }
+    return Array.from(map, ([value, label]) => ({ value, label }));
+}
+
+function ensureBookSuggest() {
+    if (bookSuggestEl) return bookSuggestEl;
+    bookSuggestEl = document.createElement('div');
+    bookSuggestEl.className = 'suggest-pop';
+    bookSuggestEl.style.display = 'none';
+    document.body.appendChild(bookSuggestEl);
+    bookSuggestEl.addEventListener('mousedown', (e) => e.preventDefault());
+    return bookSuggestEl;
+}
+
+function positionBookSuggest() {
+    if (!bookSuggestEl || bookSuggestEl.style.display === 'none' || !bookSuggestInput) return;
+    const rect = bookSuggestInput.getBoundingClientRect();
+    bookSuggestEl.style.left = rect.left + 'px';
+    bookSuggestEl.style.width = rect.width + 'px';
+    bookSuggestEl.style.top = rect.bottom + 2 + 'px';
+}
+
+function markBookSuggest() {
+    if (!bookSuggestEl) return;
+    Array.from(bookSuggestEl.children).forEach((row, i) => row.classList.toggle('active', i === bookSuggestIndex));
+    const active = bookSuggestEl.children[bookSuggestIndex];
+    if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+}
+
+function showBookSuggest(input) {
+    const box = ensureBookSuggest();
+    bookSuggestInput = input;
+    const query = String(input.value || '').trim().toLowerCase();
+    const values = bookSuggestValues(input.dataset.suggestKind || 'book');
+    bookSuggestItems = values
+        .filter((it) => !query || it.label.toLowerCase().includes(query) || it.value.toLowerCase().includes(query))
+        .slice(0, 80);
+    bookSuggestIndex = -1;
+    box.innerHTML = '';
+    if (!bookSuggestItems.length) {
+        box.style.display = 'none';
+        return;
+    }
+    bookSuggestItems.forEach((it, i) => {
+        const row = document.createElement('div');
+        row.className = 'suggest-item';
+        row.textContent = it.label;
+        row.addEventListener('mouseenter', () => {
+            bookSuggestIndex = i;
+            markBookSuggest();
+        });
+        row.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            applyBookSuggest(i);
+        });
+        box.appendChild(row);
+    });
+    box.style.display = 'block';
+    positionBookSuggest();
+    markBookSuggest();
+}
+
+function applyBookSuggest(index) {
+    const item = bookSuggestItems[index];
+    if (!item || !bookSuggestInput) return;
+    const input = bookSuggestInput;
+    input.value = item.value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    hideBookSuggest();
+}
+
+function hideBookSuggest() {
+    if (bookSuggestEl) bookSuggestEl.style.display = 'none';
+    bookSuggestIndex = -1;
+}
+
+function refreshBookSuggestions() {
+    hideBookSuggest();
+}
+
+function attachBookSuggest(input, kind) {
+    if (!input || input._suggestBound) return;
+    input._suggestBound = true;
+    input.dataset.suggestKind = kind;
+    input.setAttribute('autocomplete', 'off');
+    input.removeAttribute('list');
+    input.addEventListener('focus', () => showBookSuggest(input));
+    input.addEventListener('click', () => showBookSuggest(input));
+    input.addEventListener('input', () => showBookSuggest(input));
+    input.addEventListener('blur', () => setTimeout(hideBookSuggest, 140));
+    input.addEventListener('keydown', (e) => {
+        if (!bookSuggestEl || bookSuggestEl.style.display !== 'block') return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!bookSuggestItems.length) return;
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            bookSuggestIndex = (bookSuggestIndex + step + bookSuggestItems.length) % bookSuggestItems.length;
+            markBookSuggest();
+            return;
+        }
+        if (e.key === 'Enter' && bookSuggestIndex >= 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            applyBookSuggest(bookSuggestIndex);
+        }
+    });
+}
+
+document.addEventListener('mousedown', (e) => {
+    if (
+        bookSuggestEl &&
+        bookSuggestEl.style.display === 'block' &&
+        e.target !== bookSuggestInput &&
+        !bookSuggestEl.contains(e.target)
+    ) {
+        hideBookSuggest();
+    }
+});
+window.addEventListener('resize', positionBookSuggest);
+document.addEventListener('scroll', positionBookSuggest, true);
+
+/* --- 30.12: окно библиотеки --- */
 function renderLibrary() {
     const box = document.getElementById('libList');
     if (!box) return;
     const q = (document.getElementById('libSearch') || {}).value || '';
     const query = q.toLowerCase().trim();
     box.innerHTML = '';
+    const catalog = libCatalog();
     const known = new Set();
-    libraryCycleList().forEach((cycle) => {
-        const cycleHit = !query || (cycle.n || '').toLowerCase().includes(query) || (cycle.o || '').toLowerCase().includes(query);
-        const books = (cycle.b || []).filter(
-            (b) =>
-                !query ||
-                cycleHit ||
-                (b.n || '').toLowerCase().includes(query) ||
-                (b.o || '').toLowerCase().includes(query) ||
-                (b.a || '').toLowerCase().includes(query),
-        );
+    catalog.forEach((cycle) => cycle.books.forEach((b) => known.add(libKey(b.n, b.c))));
+
+    catalog.forEach((cycle) => {
+        const cycleHit =
+            !query ||
+            (cycle.n || '').toLowerCase().includes(query) ||
+            (cycle.o || '').toLowerCase().includes(query) ||
+            libCycleLabel(cycle).toLowerCase().includes(query);
+        const books = cycle.books.filter((b) => !query || cycleHit || libSearchText(b).includes(query));
         if (!books.length) return;
-        books.forEach((b) => known.add(libKey(b.n, '')));
 
         const wrap = document.createElement('div');
         wrap.className = 'lib-cycle';
@@ -3143,14 +3638,26 @@ function renderLibrary() {
         head.className = 'lib-cycle-head';
         const cb = document.createElement('input');
         cb.type = 'checkbox';
-        const selected = books.filter((b) => libHas(b.n, cycle.n)).length;
+        const selected = books.filter((b) => libHas(b.n, b.c)).length;
         cb.checked = selected === books.length;
         cb.indeterminate = selected > 0 && selected < books.length;
-        cb.onchange = () => libSetMany(books.map((b) => ({ n: b.n, c: cycle.n })), cb.checked);
+        cb.onchange = () => libSetMany(books.map((b) => ({ n: b.n, c: b.c })), cb.checked);
         const title = document.createElement('span');
-        title.textContent = `${cycle.n}${cycle.o ? ' / ' + cycle.o : ''} (${books.length})`;
+        title.className = 'lib-cycle-title';
+        title.textContent = `${libCycleLabel(cycle)} (${books.length})`;
+        const add = document.createElement('span');
+        add.className = 'lib-add-cycle';
+        add.title = t('libAddBookTitle');
+        add.textContent = '+';
+        add.addEventListener('mousedown', (e) => e.preventDefault());
+        add.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openBookEditor({ mode: 'add', cycle: cycle.n });
+        });
         head.appendChild(cb);
         head.appendChild(title);
+        head.appendChild(add);
         wrap.appendChild(head);
 
         books.forEach((b) => {
@@ -3158,28 +3665,41 @@ function renderLibrary() {
             row.className = 'lib-book';
             const bcb = document.createElement('input');
             bcb.type = 'checkbox';
-            bcb.checked = libHas(b.n, cycle.n);
-            bcb.onchange = () => libToggle(b.n, cycle.n, bcb.checked);
+            bcb.checked = libHas(b.n, b.c);
+            bcb.onchange = () => libToggle(b.n, b.c, bcb.checked);
             const name = document.createElement('span');
-            name.textContent = b.o && b.o !== b.n ? `${b.n} / ${b.o}` : b.n;
+            name.textContent = libBookLabel(b);
             const meta = document.createElement('span');
             meta.className = 'lib-meta';
-            meta.textContent = [b.a, b.y ? String(b.y) : '', b.t].filter(Boolean).join(' · ');
+            meta.textContent = [libAuthorName(b.a), b.y ? String(b.y) : '', libTypeName(b.t)].filter(Boolean).join(' · ');
             row.appendChild(bcb);
             row.appendChild(name);
             if (meta.textContent) row.appendChild(meta);
+            row.appendChild(
+                libEditBtn({
+                    mode: 'edit',
+                    key: b._cat ? b._key : '',
+                    added: b._added ? b._id : '',
+                    name: b.n,
+                    cycle: b.c,
+                    author: b.a,
+                    year: b.y,
+                    type: b.t,
+                }),
+            );
             wrap.appendChild(row);
         });
         box.appendChild(wrap);
     });
 
-    const custom = libraryList().filter((b) => !known.has(libKey(b.n, '')));
+    const custom = libraryList().filter((b) => !known.has(libKey(b.n, b.c)));
     if (custom.length) {
         const wrap = document.createElement('div');
         wrap.className = 'lib-cycle';
         const head = document.createElement('div');
         head.className = 'lib-cycle-head';
         const title = document.createElement('span');
+        title.className = 'lib-cycle-title';
         title.textContent = `${t('libraryCustomTitle')} (${custom.length})`;
         head.appendChild(title);
         wrap.appendChild(head);
@@ -3191,9 +3711,24 @@ function renderLibrary() {
             bcb.checked = true;
             bcb.onchange = () => libToggle(b.n, b.c, false);
             const name = document.createElement('span');
-            name.textContent = b.c ? `${b.n} — ${b.c}` : b.n;
+            name.textContent = libBookLabel(b);
+            const meta = document.createElement('span');
+            meta.className = 'lib-meta';
+            meta.textContent = [libAuthorName(b.a), b.y ? String(b.y) : '', libTypeName(b.t)].filter(Boolean).join(' · ');
             row.appendChild(bcb);
             row.appendChild(name);
+            if (meta.textContent) row.appendChild(meta);
+            row.appendChild(
+                libEditBtn({
+                    mode: 'edit',
+                    custom: b,
+                    name: b.n,
+                    cycle: b.c,
+                    author: b.a,
+                    year: b.y,
+                    type: b.t,
+                }),
+            );
             wrap.appendChild(row);
         });
         box.appendChild(wrap);
@@ -3207,9 +3742,25 @@ function renderLibrary() {
     }
 }
 
+function libEditBtn(ctx) {
+    const btn = document.createElement('span');
+    btn.className = 'lib-rename';
+    btn.classList.add('ico-flip');
+    btn.title = t('libRenameTitle');
+    btn.textContent = '✎';
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+    btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openBookEditor(ctx);
+    });
+    return btn;
+}
+
 function openLibraryModal() {
     const modal = document.getElementById('libraryModal');
     if (!modal) return;
+    migrateLibraryEntries();
     renderLibrary();
     updateLibraryCounter();
     modal.style.display = 'flex';
@@ -3218,22 +3769,207 @@ function openLibraryModal() {
 function closeLibraryModal() {
     const modal = document.getElementById('libraryModal');
     if (modal) modal.style.display = 'none';
+    hideBookSuggest();
 }
 
-function addCustomBook() {
-    const nameEl = document.getElementById('libName');
-    const cycleEl = document.getElementById('libCycle');
-    if (!nameEl) return;
-    const name = cleanBookField(nameEl.value);
-    const cycle = cleanBookField(cycleEl ? cycleEl.value : '');
-    if (!name) return;
-    if (!libHas(name, cycle)) libraryList().push({ n: name, c: cycle });
-    nameEl.value = '';
-    if (cycleEl) cycleEl.value = '';
+/* --- 30.12: карточка книги в стандартном окне (название, цикл, автор, год, тип) --- */
+let bookEditCtx = null;
+
+function openBookEditor(ctx) {
+    const modal = document.getElementById('bookEditModal');
+    if (!modal) return;
+    bookEditCtx = ctx || { mode: 'add' };
+    const set = (id, value) => {
+        const el = document.getElementById(id);
+        if (el) el.value = value === null || value === undefined ? '' : String(value);
+    };
+    set('bookEditName', bookEditCtx.name || '');
+    set('bookEditCycle', bookEditCtx.cycle || '');
+    set('bookEditAuthor', bookEditCtx.author || '');
+    set('bookEditYear', bookEditCtx.year || '');
+    set('bookEditType', bookEditCtx.type || '');
+    const title = document.getElementById('bookEditTitle');
+    if (title) title.textContent = bookEditCtx.mode === 'add' ? t('bookEditTitleNew') : t('bookEditTitleEdit');
+    const del = document.getElementById('bookEditDeleteBtn');
+    if (del) del.style.display = bookEditCtx.mode === 'add' ? 'none' : 'block';
+    modal.style.display = 'flex';
+    if (!IS_MOBILE) {
+        const nameEl = document.getElementById('bookEditName');
+        if (nameEl) nameEl.focus();
+    }
+}
+
+function closeBookEditor() {
+    const modal = document.getElementById('bookEditModal');
+    if (modal) modal.style.display = 'none';
+    hideBookSuggest();
+    bookEditCtx = null;
+}
+
+function readBookEditor() {
+    const val = (id) => {
+        const el = document.getElementById(id);
+        return el ? String(el.value || '').trim() : '';
+    };
+    return {
+        name: cleanBookField(val('bookEditName')),
+        cycle: cleanBookField(val('bookEditCycle')),
+        author: val('bookEditAuthor'),
+        year: val('bookEditYear'),
+        type: val('bookEditType'),
+    };
+}
+
+function libRefreshAfterEdit() {
+    saveLibExtra();
     saveLibrary();
     refreshBookSuggestions();
     renderLibrary();
     updateLibraryCounter();
+    renderPins();
+    renderPinsList();
+}
+
+function saveBookEditor() {
+    if (!bookEditCtx) return;
+    const data = readBookEditor();
+    if (!data.name) {
+        showToast(t('toastEnterBookName'));
+        const el = document.getElementById('bookEditName');
+        if (el) el.focus();
+        return;
+    }
+    const extra = libExtra();
+    const target = libFindCycle(data.cycle);
+    if (bookEditCtx.mode === 'add') {
+        if (target) {
+            const id = 'u' + Date.now() + Math.floor(Math.random() * 1000);
+            extra.added.push({
+                id,
+                ck: libCycleKey(target),
+                n: data.name,
+                a: data.author,
+                y: data.year,
+                t: data.type,
+                c: target.n,
+            });
+        }
+        if (!libHas(data.name, data.cycle)) {
+            libraryList().push({ n: data.name, c: data.cycle, a: data.author, y: data.year, t: data.type });
+        }
+    } else if (bookEditCtx.added) {
+        const item = extra.added.find((x) => x.id === bookEditCtx.added);
+        if (item) {
+            const oldName = item.n;
+            const oldCycle = item.c || bookEditCtx.cycle;
+            item.n = data.name;
+            item.a = data.author;
+            item.y = data.year;
+            item.t = data.type;
+            if (target) {
+                item.ck = libCycleKey(target);
+                item.c = target.n;
+            } else if (data.cycle) {
+                item.c = data.cycle;
+            }
+            libMoveSelection(oldName, oldCycle, data.name, item.c);
+        }
+    } else if (bookEditCtx.custom) {
+        const item = bookEditCtx.custom;
+        const oldName = item.n;
+        const oldCycle = item.c || '';
+        item.n = data.name;
+        item.c = data.cycle;
+        item.a = data.author;
+        item.y = data.year;
+        item.t = data.type;
+        libMoveSelection(oldName, oldCycle, data.name, data.cycle);
+    } else if (bookEditCtx.key) {
+        const oldCycle = bookEditCtx.cycle || '';
+        if (target && target.n !== oldCycle) {
+            /* книга переехала в другой цикл: прячем каталожную запись и добавляем копию в нужный цикл */
+            if (extra.deleted.indexOf(bookEditCtx.key) === -1) extra.deleted.push(bookEditCtx.key);
+            const id = 'u' + Date.now() + Math.floor(Math.random() * 1000);
+            extra.added.push({
+                id,
+                ck: libCycleKey(target),
+                n: data.name,
+                a: data.author,
+                y: data.year,
+                t: data.type,
+                c: target.n,
+            });
+        } else {
+            const ed = extra.edits[bookEditCtx.key] || {};
+            ed.n = data.name;
+            ed.c = data.cycle || oldCycle;
+            ed.a = data.author;
+            ed.y = data.year;
+            ed.t = data.type;
+            extra.edits[bookEditCtx.key] = ed;
+        }
+        libMoveSelection(bookEditCtx.name, oldCycle, data.name, data.cycle || oldCycle);
+    }
+    libRefreshAfterEdit();
+    closeBookEditor();
+    showToast(t('toastBookSaved'));
+}
+
+function deleteEditedBook() {
+    if (!bookEditCtx || bookEditCtx.mode === 'add') return;
+    const extra = libExtra();
+    const name = bookEditCtx.name;
+    const cycle = bookEditCtx.cycle || '';
+    if (bookEditCtx.added) {
+        extra.added = extra.added.filter((x) => x.id !== bookEditCtx.added);
+    } else if (bookEditCtx.custom) {
+        state.library = libraryList().filter((b) => b !== bookEditCtx.custom);
+        libraryCache = state.library;
+    } else if (bookEditCtx.key && extra.deleted.indexOf(bookEditCtx.key) === -1) {
+        extra.deleted.push(bookEditCtx.key);
+    }
+    state.library = libraryList().filter((b) => !(b.n === name && (b.c || '') === cycle));
+    libraryCache = state.library;
+    libRefreshAfterEdit();
+    closeBookEditor();
+    showToast(t('toastBookDeleted'));
+}
+
+/* Совместимость со старыми вызовами */
+function addCustomBook() {
+    const cycleEl = document.getElementById('libCycle');
+    openBookEditor({ mode: 'add', cycle: cycleEl ? cycleEl.value : '' });
+}
+
+function renameLibraryBook(oldName, oldCycle) {
+    const hit =
+        libAllBooks().find((b) => b.n === oldName && b.c === (oldCycle || '')) ||
+        libAllBooks().find((b) => b.n === oldName);
+    if (hit) {
+        openBookEditor({
+            mode: 'edit',
+            key: hit._cat ? hit._key : '',
+            added: hit._added ? hit._id : '',
+            name: hit.n,
+            cycle: hit.c,
+            author: hit.a,
+            year: hit.y,
+            type: hit.t,
+        });
+        return;
+    }
+    const custom = libraryList().find((b) => b.n === oldName && (b.c || '') === (oldCycle || ''));
+    if (custom) {
+        openBookEditor({
+            mode: 'edit',
+            custom,
+            name: custom.n,
+            cycle: custom.c,
+            author: custom.a,
+            year: custom.y,
+            type: custom.t,
+        });
+    }
 }
 
 function importLibraryFile(event) {
@@ -3254,6 +3990,8 @@ function importLibraryFile(event) {
                 items.push({ n: name, c: cycle });
             });
             libSetMany(items, true);
+            migrateLibraryEntries();
+            renderLibrary();
             showToast(`${t('toastLibraryImported')} ${items.length}`);
         } catch (err) {
             showToast(t('toastLibraryImportFail'));
@@ -3283,6 +4021,7 @@ function importLibraryFile(event) {
         try {
             const data = JSON.parse(base());
             data.library = libraryList();
+            data.libraryExtra = libExtra();
             return JSON.stringify(data);
         } catch (err) {
             return base();
@@ -3291,3 +4030,6 @@ function importLibraryFile(event) {
 })();
 
 refreshBookSuggestions();
+attachBookSuggest(document.getElementById('pinBook'), 'book');
+attachBookSuggest(document.getElementById('pinCycle'), 'cycle');
+attachBookSuggest(document.getElementById('bookEditCycle'), 'cycle');
