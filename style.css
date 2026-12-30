@@ -1771,8 +1771,8 @@ body.is-mobile .lib-modal .lib-list {
         0 0 0 1px rgba(0, 0, 0, 0.9),
         0 2px 8px 2px rgba(0, 0, 0, 0.85),
         0 0 10px 1px rgba(0, 0, 0, 0.55),
-        0 0 7px 1px rgba(226, 221, 208, 0.34),
-        0 0 12px 2px rgba(206, 200, 186, 0.16);
+        0 0 12px 3px rgba(226, 221, 208, 0.36),
+        0 0 22px 7px rgba(206, 200, 186, 0.18);
 }
 /* Светлая кромка по краю карты: без неё чёрная тень на почти чёрном фоне не читается */
 #mapShadow::after {
@@ -1890,38 +1890,20 @@ body.is-mobile .lib-modal .lib-list {
     margin-left: auto;
 }
 body.is-mobile .lib-actions {
-    flex-direction: row;
-    align-items: stretch;
-    flex-wrap: nowrap;
-    gap: 6px;
+    gap: 8px;
     margin-top: 10px;
 }
-body.is-mobile .lib-actions > .lib-del-btn {
-    flex: 0 0 auto;
-}
 body.is-mobile .lib-actions-main {
-    margin-left: 0;
-    gap: 6px;
-    flex: 1 1 auto;
-    min-width: 0;
-}
-body.is-mobile .lib-actions-main > .btn {
-    flex: 1 1 0;
-    min-width: 0;
+    gap: 8px;
 }
 body.is-mobile .lib-actions .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 32px;
-    padding: 0 8px;
     white-space: nowrap;
 }
 
-/* 30.12: в английском режиме слова короче — подписи статусов смещаем на 2 px влево от центра колонки */
+/* 30.12: в английском режиме слова короче — подписи статусов смещаем на 4 px влево от центра колонки */
 html[lang='en'] .stat-col {
     position: relative;
-    left: -2px;
+    left: -4px;
 }
 
 /* 11. Английский заголовок в шапке одного размера с русским */
@@ -2032,6 +2014,10 @@ body.is-mobile .map-container {
 /* 30.12: на ПК в веб-сборке шапка как в десктопной версии — полный заголовок и подзаголовок */
 .header-subtitle {
     display: block;
+}
+/* 30.12: короткий подзаголовок «Трекер чтения» — только на телефоне */
+.header-subtitle-short {
+    display: none;
 }
 .h1-short {
     display: none;
