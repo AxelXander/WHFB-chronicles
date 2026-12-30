@@ -1626,7 +1626,13 @@ function renderPins() {
                 }
             };
             el.ontouchstart = (e) => {
+                if (e.touches.length >= 2) {
+                    /* 30.12: второй палец (щипок) отменяет тап — без паузы после жеста */
+                    wasMultiTouch = true;
+                    return;
+                }
                 if (e.touches.length === 1) {
+                    wasMultiTouch = false;
                     e.stopPropagation();
                     lastTouchX = e.touches[0].clientX;
                     lastTouchY = e.touches[0].clientY;
@@ -1651,7 +1657,7 @@ function renderPins() {
             };
             el.ontouchend = (e) => {
                 /* 30.12: второй палец (щипок) не должен открывать флажок */
-                if (wasMultiTouch || e.touches.length > 0 || Date.now() < suppressTapUntil) {
+                if (wasMultiTouch || e.touches.length > 0) {
                     clearTimeout(dragHoldTimer);
                     el.classList.remove('highlight');
                     hideToast();
@@ -2031,7 +2037,13 @@ function renderLabels() {
                 }
             };
             el.ontouchstart = (e) => {
+                if (e.touches.length >= 2) {
+                    /* 30.12: второй палец (щипок) отменяет тап — без паузы после жеста */
+                    wasMultiTouch = true;
+                    return;
+                }
                 if (e.touches.length === 1) {
+                    wasMultiTouch = false;
                     e.stopPropagation();
                     lastTouchX = e.touches[0].clientX;
                     lastTouchY = e.touches[0].clientY;
@@ -2056,7 +2068,6 @@ function renderLabels() {
             };
             el.onclick = (e) => {
                 e.stopPropagation();
-                if (Date.now() < suppressTapUntil) return;
                 if (!dragMoved) openEditLabelModal(lbl);
             };
         }
@@ -2884,7 +2895,6 @@ function isAnyOverlayOpen() {
 }
 
 // Сенсорное управление: 1 палец (обзор / заливка протягиванием / тап), 2 пальца (щипок)
-let suppressTapUntil = 0;
 let touchStartDist = 0,
     touchStartScale = 1,
     isTouchPanning = false,
@@ -2895,6 +2905,16 @@ let lastTouchX = 0,
     wasMultiTouch = false,
     paintDelayTimer = null,
     pendingPaintTarget = null;
+
+/* 30.12: состояние жеста фиксируем до обработчиков флажков и подписей */
+mapContainer.addEventListener(
+    'touchstart',
+    (e) => {
+        if (e.touches.length >= 2) wasMultiTouch = true;
+        else if (e.touches.length === 1 && e.changedTouches.length === 1) wasMultiTouch = false;
+    },
+    { capture: true, passive: true },
+);
 
 mapContainer.addEventListener(
     'touchstart',
@@ -2954,7 +2974,6 @@ mapContainer.addEventListener(
             }
         } else if (mapTouches.length >= 2) {
             wasMultiTouch = true;
-            suppressTapUntil = Date.now() + 500;
             clearTimeout(paintDelayTimer);
             pendingPaintTarget = null;
             isTouchPanning = false;
@@ -3262,6 +3281,96 @@ function libHas(name, cycle) {
     return libraryList().some((b) => libKey(b.n, b.c) === key);
 }
 
+/* 30.12: библиотека правится в черновике — отметки применяются кнопкой «Сохранить» */
+let libDraft = null;
+
+function libDraftStart() {
+    libDraft = new Set();
+    libraryList().forEach((b) => libDraft.add(libKey(b.n, b.c)));
+}
+
+function libDraftSet() {
+    if (!libDraft) libDraftStart();
+    return libDraft;
+}
+
+function libDraftResync() {
+    if (!libDraft) return;
+    const valid = new Set();
+    libAllBooks().forEach((b) => valid.add(libKey(b.n, b.c)));
+    const next = new Set();
+    libDraft.forEach((key) => {
+        if (valid.has(key)) next.add(key);
+    });
+    libraryList().forEach((b) => {
+        const key = libKey(b.n, b.c);
+        if (libDraft.has(key)) next.add(key);
+    });
+    libDraft = next;
+}
+
+function syncLibraryHeads() {
+    document.querySelectorAll('#libList .lib-cycle').forEach((wrap) => {
+        const head = wrap.querySelector('.lib-cycle-head input[type="checkbox"]');
+        if (!head) return;
+        const boxes = Array.from(wrap.querySelectorAll('.lib-book input[type="checkbox"]'));
+        if (!boxes.length) return;
+        const on = boxes.filter((b) => b.checked).length;
+        head.checked = on === boxes.length;
+        head.indeterminate = on > 0 && on < boxes.length;
+    });
+}
+
+function saveLibraryChanges() {
+    const draft = libDraftSet();
+    const kept = libraryList().filter((b) => draft.has(libKey(b.n, b.c)));
+    const keptKeys = new Set(kept.map((b) => libKey(b.n, b.c)));
+    libAllBooks().forEach((b) => {
+        const key = libKey(b.n, b.c);
+        if (draft.has(key) && !keptKeys.has(key)) {
+            kept.push({ n: b.n, c: b.c });
+            keptKeys.add(key);
+        }
+    });
+    state.library = kept;
+    libraryCache = kept;
+    saveLibrary();
+    libDraft = null;
+    refreshBookSuggestions();
+    renderLibrary();
+    updateLibraryCounter();
+    renderPins();
+    showToast(t('toastLibrarySaved'));
+    closeLibraryModal();
+}
+
+function cancelLibraryChanges() {
+    libDraft = null;
+    renderLibrary();
+    updateLibraryCounter();
+    closeLibraryModal();
+}
+
+function deleteLibraryChecked() {
+    const draft = libDraftSet();
+    if (!draft.size) {
+        showToast(t('libraryNothingChecked'));
+        return;
+    }
+    openConfirm(t('libraryDeleteConfirm'), () => {
+        const removed = new Set(draft);
+        state.library = libraryList().filter((b) => !removed.has(libKey(b.n, b.c)));
+        libraryCache = state.library;
+        saveLibrary();
+        removed.forEach((key) => draft.delete(key));
+        refreshBookSuggestions();
+        renderLibrary();
+        updateLibraryCounter();
+        renderPins();
+        showToast(t('toastLibraryDeleted'));
+    });
+}
+
 /* --- 30.12: надстройка пользователя над каталогом (правки, удаления, добавленные книги) --- */
 function libExtra() {
     if (state.libraryExtra && typeof state.libraryExtra === 'object') return state.libraryExtra;
@@ -3389,7 +3498,13 @@ function libMoveSelection(oldName, oldCycle, nextName, nextCycle) {
             pinTouched++;
         }
     });
-    if (touched) saveLibrary();
+    if (touched) {
+        if (libDraft) {
+            libDraft.delete(libKey(oldName, oldCycle || ''));
+            libDraft.add(libKey(nextName, cycle));
+        }
+        saveLibrary();
+    }
     if (pinTouched) saveState();
     return touched || pinTouched > 0;
 }
@@ -3427,6 +3542,12 @@ function libSetMany(items, on) {
         state.library = list.filter((b) => !keys.has(libKey(b.n, b.c)));
         libraryCache = state.library;
     }
+    if (libDraft) {
+        items.forEach((it) => {
+            if (on) libDraft.add(libKey(it.n, it.c));
+            else libDraft.delete(libKey(it.n, it.c));
+        });
+    }
     saveLibrary();
     refreshBookSuggestions();
     renderLibrary();
@@ -3438,18 +3559,25 @@ function libToggle(name, cycle, on) {
 }
 
 function selectAllLibrary() {
-    const items = libAllBooks().map((b) => ({ n: b.n, c: b.c }));
-    libSetMany(items, true);
+    const draft = libDraftSet();
+    libAllBooks().forEach((b) => draft.add(libKey(b.n, b.c)));
+    renderLibrary();
+    updateLibraryCounter();
 }
 
 function clearLibrary() {
-    const items = libraryList().map((b) => ({ n: b.n, c: b.c }));
-    libSetMany(items, false);
+    libDraftSet().clear();
+    renderLibrary();
+    updateLibraryCounter();
 }
 
 function updateLibraryCounter() {
     const el = document.getElementById('libCount');
-    if (el) el.textContent = `${t('librarySelected')}: ${libraryList().length}`;
+    if (!el) return;
+    const modal = document.getElementById('libraryModal');
+    const open = modal && modal.style.display === 'flex';
+    const count = open && libDraft ? libDraft.size : libraryList().length;
+    el.textContent = `${t('librarySelected')}: ${count}`;
 }
 
 /* --- 30.12: язык библиотеки, авторы и типы --- */
@@ -3751,10 +3879,22 @@ function renderLibrary() {
         head.className = 'lib-cycle-head';
         const cb = document.createElement('input');
         cb.type = 'checkbox';
-        const selected = books.filter((b) => libHas(b.n, b.c)).length;
+        const draft = libDraftSet();
+        const selected = books.filter((b) => draft.has(libKey(b.n, b.c))).length;
         cb.checked = selected === books.length;
         cb.indeterminate = selected > 0 && selected < books.length;
-        cb.onchange = () => libSetMany(books.map((b) => ({ n: b.n, c: b.c })), cb.checked);
+        cb.onchange = () => {
+            books.forEach((b) => {
+                const key = libKey(b.n, b.c);
+                if (cb.checked) draft.add(key);
+                else draft.delete(key);
+            });
+            wrap.querySelectorAll('.lib-book input[type="checkbox"]').forEach((box) => {
+                box.checked = cb.checked;
+                box.closest('.lib-book').classList.toggle('checked', cb.checked);
+            });
+            updateLibraryCounter();
+        };
         const title = document.createElement('span');
         title.className = 'lib-cycle-title';
         title.textContent = `${libCycleLabel(cycle)} (${books.length})`;
@@ -3841,12 +3981,16 @@ function libBookRow(b, opts) {
     row.className = 'lib-book';
     const bcb = document.createElement('input');
     bcb.type = 'checkbox';
-    bcb.checked = options.custom ? true : libHas(b.n, b.c);
+    const draft = libDraftSet();
+    bcb.checked = draft.has(libKey(b.n, b.c));
     const syncChecked = () => row.classList.toggle('checked', bcb.checked);
     bcb.onchange = () => {
-        if (options.custom) bcb.checked = false;
-        else libToggle(b.n, b.c, bcb.checked);
+        const key = libKey(b.n, b.c);
+        if (bcb.checked) draft.add(key);
+        else draft.delete(key);
         syncChecked();
+        syncLibraryHeads();
+        updateLibraryCounter();
     };
     syncChecked();
 
@@ -3908,6 +4052,7 @@ function openLibraryModal() {
     const modal = document.getElementById('libraryModal');
     if (!modal) return;
     migrateLibraryEntries();
+    libDraftStart();
     renderLibrary();
     updateLibraryCounter();
     modal.style.display = 'flex';
@@ -3984,6 +4129,7 @@ function readBookEditor() {
 function libRefreshAfterEdit() {
     saveLibExtra();
     saveLibrary();
+    libDraftResync();
     refreshBookSuggestions();
     renderLibrary();
     updateLibraryCounter();

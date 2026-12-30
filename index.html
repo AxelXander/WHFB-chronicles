@@ -47,9 +47,9 @@
             <div class="header">
                 <img src="img/logo_hammer.png" class="header-logo" alt="" />
                 <div class="header-titles">
-                    <h1>Летопись Старого Света</h1>
-                    <div class="header-subtitle" data-i18n="headerSubtitle">Трекер чтения по Warhammer Fantasy</div>
-                    <div class="header-subtitle header-subtitle-short" data-i18n="headerSubtitleShort">Трекер чтения по WHFB</div>
+                    <h1><span class="h1-full" data-i18n="headerTitle">Летопись Старого Света</span><span class="h1-short" data-i18n="headerTitleShort">Хроники WHFB</span></h1>
+                    <div class="header-subtitle" data-i18n="headerSubtitle">Трекер чтения Warhammer Fantasy</div>
+                    <div class="header-subtitle header-subtitle-short" data-i18n="headerSubtitleShort">Трекер чтения</div>
                 </div>
             </div>
 
@@ -815,6 +815,29 @@
                 >
                     ＋ Добавить книгу
                 </button>
+                <div class="lib-actions">
+                    <button
+                        class="btn btn-danger lib-del-btn"
+                        data-i18n="libraryDeleteChecked"
+                        onclick="deleteLibraryChecked()"
+                        style="width: auto"
+                    >
+                        Удалить отмеченные
+                    </button>
+                    <div class="lib-actions-main">
+                        <button class="btn" data-i18n="btnCancel" onclick="cancelLibraryChanges()" style="width: auto">
+                            Отмена
+                        </button>
+                        <button
+                            class="btn active"
+                            data-i18n="btnSave"
+                            onclick="saveLibraryChanges()"
+                            style="width: auto"
+                        >
+                            Сохранить
+                        </button>
+                    </div>
+                </div>
                 <p class="lib-source" data-i18n="librarySource">
                     Список книг — по данным «Лаборатории Фантастики», fantlab.ru/work1507007
                 </p>

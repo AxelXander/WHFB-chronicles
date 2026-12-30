@@ -77,7 +77,7 @@ const I18N_DICT = {
         modeFill: '🎨 Заливка',
         modeFillTitle: 'Заливка регионов цветом',
         modeLabel: '📝 Регион',
-        headerSubtitle: 'Трекер чтения по Warhammer Fantasy',
+        headerSubtitle: 'Трекер чтения Warhammer Fantasy',
         helpIntro: 'Отмечайте на карте события и персонажей и ведите список книг: прочитано / читаю / в планах.',
         lblPinCycle: 'Цикл',
         filterCycleAll: 'Все циклы',
@@ -95,6 +95,12 @@ const I18N_DICT = {
         libraryCustomTitle: 'Свои книги',
         libraryEmpty: 'Ничего не найдено',
         librarySource: 'Список книг — по данным «Лаборатории Фантастики», fantlab.ru/work1507007',
+        headerTitleShort: 'Хроники WHFB',
+        libraryDeleteChecked: 'Удалить отмеченные',
+        libraryDeleteConfirm: 'Удалить отмеченные книги? Они исчезнут из списка и из подсказок.',
+        libraryNothingChecked: 'Ни одна книга не отмечена',
+        toastLibrarySaved: 'Библиотека сохранена',
+        toastLibraryDeleted: 'Отмеченные книги удалены',
         libRenameTitle: 'Редактировать книгу',
         libRenamePrompt: 'Новое название книги',
         toastBookRenamed: 'Книга переименована:',
@@ -116,7 +122,7 @@ const I18N_DICT = {
         toastEraCopyPending: 'Заливка «{from}» перейдёт в новую эпоху',
         eraCopyNoOther: 'Других эпох нет',
         tipEraCopy: 'Перенести заливку выбранной эпохи в эту',
-        headerSubtitleShort: 'Трекер чтения по WHFB',
+        headerSubtitleShort: 'Трекер чтения',
         tipResetFilters: 'Сбросить поиск, фильтры и выбранные фракцию с эпохой',
         tipFillAdd: 'Заливать выбранные регионы цветом фракции',
         tipFillRemove: 'Убирать заливку с регионов',
@@ -344,6 +350,12 @@ const I18N_DICT = {
         libraryCustomTitle: 'Custom books',
         libraryEmpty: 'Nothing found',
         librarySource: 'Book list based on Fantlab data, fantlab.ru/work1507007',
+        headerTitleShort: 'WHFB Chronicles',
+        libraryDeleteChecked: 'Delete selected',
+        libraryDeleteConfirm: 'Delete the selected books? They will disappear from the list and from the suggestions.',
+        libraryNothingChecked: 'No books are selected',
+        toastLibrarySaved: 'Library saved',
+        toastLibraryDeleted: 'Selected books removed',
         libRenameTitle: 'Edit the book',
         libRenamePrompt: 'New book title',
         toastBookRenamed: 'Book renamed:',
@@ -365,7 +377,7 @@ const I18N_DICT = {
         toastEraCopyPending: 'The paint of “{from}” will move into the new era',
         eraCopyNoOther: 'No other eras',
         tipEraCopy: 'Move the paint of the chosen era into this one',
-        headerSubtitleShort: 'WHFB reading tracker',
+        headerSubtitleShort: 'Reading tracker',
         tipResetFilters: 'Reset search, filters, selected faction and era',
         tipFillAdd: 'Paint the selected regions in the faction colour',
         tipFillRemove: 'Remove paint from regions',
@@ -616,8 +628,9 @@ function applyStaticTranslations() {
     document.documentElement.lang = currentLang;
     document.title = t('pageTitle');
 
+    /* 30.12: заголовок собран из двух языковых вариантов (полный и мобильный), их переводит data-i18n */
     const h1 = document.querySelector('.header h1');
-    if (h1) h1.textContent = t('headerTitle');
+    if (h1 && !h1.querySelector('[data-i18n]')) h1.textContent = t('headerTitle');
 
     const menuBtn = document.getElementById('mobileMenuToggle');
     if (menuBtn) menuBtn.title = t('menuToggleTitle');

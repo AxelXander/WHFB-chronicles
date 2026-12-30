@@ -757,14 +757,29 @@ canvas {
 .map-label.editable {
     pointer-events: auto;
     cursor: pointer;
-    padding: 6px 10px;
-    border-bottom: 1px dashed #8a2323;
-    transition: transform 0.12s ease;
+    padding: 3px 9px;
+    border-radius: 10px;
+    background: rgba(26, 21, 14, 0.62);
+    color: #f2e2bd;
+    letter-spacing: 0.6px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    box-shadow:
+        0 0 0 1px rgba(185, 151, 91, 0.95),
+        0 1px 4px rgba(0, 0, 0, 0.7);
+    transition:
+        transform 0.12s ease,
+        background 0.12s ease;
+}
+.map-label.editable:hover {
+    background: rgba(60, 48, 30, 0.88);
+    box-shadow:
+        0 0 0 1px var(--gold-bright),
+        0 2px 8px rgba(0, 0, 0, 0.8);
 }
 .map-label.highlight {
     transform: translate(-50%, -50%) scale(1.22);
     z-index: 9;
-    color: #7a1c1c;
+    color: #ffe6b0;
 }
 
 .modal-overlay {
@@ -1749,14 +1764,12 @@ body.is-mobile .lib-modal .lib-list {
     z-index: 0;
     pointer-events: none;
     border-radius: 2px;
-    /* 30.12: за тёмной тенью — чуть более светлая подложка, иначе тень сливается с фоном */
+    /* 30.12: компактная тень — тёмный контур, короткое пятно и узкая светлая кромка снаружи */
     box-shadow:
-        0 0 0 1px rgba(0, 0, 0, 0.95),
-        0 0 5px 1px rgba(0, 0, 0, 0.95),
-        0 0 26px 8px rgba(0, 0, 0, 0.92),
-        0 20px 58px 20px rgba(0, 0, 0, 0.85),
-        0 0 120px 46px rgba(64, 71, 82, 0.55),
-        0 0 200px 96px rgba(48, 54, 64, 0.4);
+        0 0 0 1px rgba(0, 0, 0, 0.9),
+        0 2px 8px 2px rgba(0, 0, 0, 0.85),
+        0 0 16px 3px rgba(0, 0, 0, 0.55),
+        0 0 22px 4px rgba(70, 78, 90, 0.45);
 }
 /* Светлая кромка по краю карты: без неё чёрная тень на почти чёрном фоне не читается */
 #mapShadow::after {
@@ -1963,4 +1976,32 @@ body.is-mobile .map-container {
     .map-container.mode-label #mapWrapper {
         cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23181310%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%226.6%22%2F%3E%3Cpath%20d%3D%22M12%202.4V8M12%2016v5.6M2.4%2012H8M16%2012h5.6%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23efe4cc%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%226.6%22%2F%3E%3Cpath%20d%3D%22M12%202.4V8M12%2016v5.6M2.4%2012H8M16%2012h5.6%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.1%22%20fill%3D%22%23b9975b%22%2F%3E%3C%2Fsvg%3E") 12 12, crosshair;
     }
+}
+
+/* 30.12: заголовок и подзаголовок — на телефоне короткие, полное название скрыто */
+body.is-mobile .header-subtitle {
+    display: none;
+}
+body.is-mobile .header-subtitle-short {
+    display: block;
+}
+body.is-mobile .h1-full {
+    display: none;
+}
+body.is-mobile .h1-short {
+    display: inline;
+}
+body.is-mobile .header h1 {
+    font-size: 14px;
+}
+html[lang='en'] body.is-mobile .header h1 {
+    font-size: 12.5px;
+}
+/* 30.12: окно библиотеки на телефоне занимает больше высоты, но оставляет место под фронтальную камеру */
+body.is-mobile #libraryModal {
+    padding: calc(6px + env(safe-area-inset-top)) 6px 6px;
+    align-items: stretch;
+}
+body.is-mobile #libraryModal .lib-modal {
+    max-height: 100%;
 }
