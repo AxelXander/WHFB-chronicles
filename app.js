@@ -348,8 +348,15 @@ function stripBookMarker(value) {
         .trim();
 }
 
+/* 02.01: в поле могла попасть подпись из библиотеки «Название / Original (год) // Автор: …» */
+function stripLibraryCaption(value) {
+    let s = String(value || '');
+    if (/\s\/\/\s/.test(s)) s = s.split(/\s\/\/\s/)[0];
+    return s.replace(/\s*\((?:19|20)\d{2}\)\s*$/, '');
+}
+
 function splitLegacyBook(pin) {
-    const rawBook = cleanBookField(pin.book || '');
+    const rawBook = cleanBookField(stripLibraryCaption(pin.book || ''));
     const rawCycle = cleanBookField(pin.cycle || '');
     const hadCycleMarker = /^\s*цикл(?=\s|[:.\-–—]|$)/i.test(rawBook);
     let book = cleanBookField(stripBookMarker(rawBook));
@@ -439,7 +446,6 @@ function renderCycleFilter() {
 
 
 /* 02.01: списки фильтров открываем в своём окне, а не системным списком браузера */
-let pickKind = '';
 function syncFilterPickers() {
     [
         ['filterCycle', 'filterCycleBtn', 'filterCycleLabel'],
@@ -455,39 +461,113 @@ function syncFilterPickers() {
     });
 }
 
+/* 02.01: списки фильтров — выпадающий список в цветах проекта, а не системное окно */
+let pickMenuEl = null;
+
+function pickFieldPairs() {
+    return [
+        ['filterCycle', 'filterCycleBtn'],
+        ['filterStatus', 'filterStatusBtn'],
+    ];
+}
+
+function closeFilterPicker() {
+    if (pickMenuEl && pickMenuEl.parentNode) pickMenuEl.parentNode.removeChild(pickMenuEl);
+    pickMenuEl = null;
+    pickFieldPairs().forEach((pair) => {
+        const btn = document.getElementById(pair[1]);
+        if (!btn) return;
+        btn.classList.remove('active');
+        btn.setAttribute('aria-expanded', 'false');
+    });
+}
+
 function openFilterPicker(kind) {
     const sel = document.getElementById(kind === 'cycle' ? 'filterCycle' : 'filterStatus');
-    const modal = document.getElementById('pickModal');
-    const list = document.getElementById('pickModalList');
-    if (!sel || !modal || !list) return;
-    pickKind = kind;
-    const title = document.getElementById('pickModalTitle');
-    if (title) title.textContent = t(kind === 'cycle' ? 'filterCycleTitle' : 'filterStatusTitle');
-    list.innerHTML = '';
+    const btn = document.getElementById(kind === 'cycle' ? 'filterCycleBtn' : 'filterStatusBtn');
+    if (!sel || !btn) return;
+    const wasOpen = Boolean(pickMenuEl && pickMenuEl.dataset.kind === kind);
+    closeFilterPicker();
+    if (wasOpen) return;
+
+    const menu = document.createElement('div');
+    menu.className = 'pick-menu';
+    menu.dataset.kind = kind;
+    menu.setAttribute('role', 'listbox');
     Array.from(sel.options).forEach((opt) => {
         const row = document.createElement('button');
         row.type = 'button';
         row.className = 'pick-item' + (opt.value === sel.value ? ' selected' : '');
+        row.setAttribute('role', 'option');
         row.textContent = opt.textContent;
-        row.onclick = () => {
+        row.addEventListener('mousedown', (e) => e.preventDefault());
+        row.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
             sel.value = opt.value;
             sel.dispatchEvent(new Event('change', { bubbles: true }));
             syncFilterPickers();
-            closeModal('pickModal');
-        };
-        list.appendChild(row);
+            closeFilterPicker();
+        });
+        menu.appendChild(row);
     });
-    modal.style.display = 'flex';
+    document.body.appendChild(menu);
+
+    const rect = btn.getBoundingClientRect();
+    const width = Math.max(150, Math.round(rect.width));
+    const roomBelow = window.innerHeight - rect.bottom - 10;
+    const roomAbove = rect.top - 10;
+    const openUp = roomBelow < 180 && roomAbove > roomBelow;
+    const height = Math.max(120, Math.min(320, openUp ? roomAbove : roomBelow));
+    menu.style.position = 'fixed';
+    menu.style.left = Math.max(6, Math.min(Math.round(rect.left), window.innerWidth - width - 6)) + 'px';
+    menu.style.width = width + 'px';
+    menu.style.maxHeight = height + 'px';
+    if (openUp) {
+        menu.style.top = 'auto';
+        menu.style.bottom = Math.max(6, window.innerHeight - Math.round(rect.top) + 2) + 'px';
+    } else {
+        menu.style.bottom = 'auto';
+        menu.style.top = Math.round(rect.bottom + 2) + 'px';
+    }
+
+    pickMenuEl = menu;
+    btn.classList.add('active');
+    btn.setAttribute('aria-expanded', 'true');
+    const chosen = menu.querySelector('.pick-item.selected');
+    if (chosen && chosen.scrollIntoView) chosen.scrollIntoView({ block: 'nearest' });
 }
 
-(function bindPickModal() {
-    const modal = document.getElementById('pickModal');
-    if (modal) {
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) closeModal('pickModal');
-        });
-    }
-})();
+document.addEventListener('pointerdown', (e) => {
+    if (!pickMenuEl) return;
+    const target = e.target;
+    if (target && target.closest && (target.closest('.pick-menu') || target.closest('.pick-field'))) return;
+    closeFilterPicker();
+});
+
+document.addEventListener(
+    'keydown',
+    (e) => {
+        if (e.key !== 'Escape' || !pickMenuEl) return;
+        e.preventDefault();
+        e.stopPropagation();
+        closeFilterPicker();
+    },
+    true,
+);
+
+window.addEventListener('resize', closeFilterPicker);
+window.addEventListener('wheel', closeFilterPicker, { passive: true });
+window.addEventListener(
+    'scroll',
+    (e) => {
+        if (!pickMenuEl) return;
+        const t = e.target;
+        if (t && t.nodeType === 1 && (t === pickMenuEl || pickMenuEl.contains(t))) return;
+        closeFilterPicker();
+    },
+    true,
+);
 
 let modalClosedAt = 0;
 function isModalCooldown() {
@@ -1197,7 +1277,7 @@ function styleSingleProvince(provId, eraMap, shouldDim, svg, selSvg) {
         el.style.strokeOpacity = '';
         el.style.strokeWidth = '';
         el.style.filter = 'none';
-        if (!isEraDragging && el.parentNode !== svg) svg.appendChild(el);
+        if (el.parentNode !== svg) svg.appendChild(el);
     } else if (isSelected) {
         el.style.fill = fac.color;
         el.style.fillOpacity = '0.58';
@@ -1205,7 +1285,7 @@ function styleSingleProvince(provId, eraMap, shouldDim, svg, selSvg) {
         el.style.strokeOpacity = '0.9';
         el.style.strokeWidth = '1.5';
         el.style.filter = `drop-shadow(0 0 4px #fff3b0) drop-shadow(0 0 8px ${fac.color})`;
-        if (!isEraDragging && selSvg && el.parentNode !== selSvg) selSvg.appendChild(el);
+        if (selSvg && el.parentNode !== selSvg) selSvg.appendChild(el);
     } else {
         el.style.fill = fac.color;
         el.style.fillOpacity = shouldDim ? '0.24' : '0.54';
@@ -1213,7 +1293,7 @@ function styleSingleProvince(provId, eraMap, shouldDim, svg, selSvg) {
         el.style.strokeOpacity = shouldDim ? '0.24' : '0.54';
         el.style.strokeWidth = '0.4';
         el.style.filter = 'none';
-        if (!isEraDragging && el.parentNode !== svg) svg.appendChild(el);
+        if (el.parentNode !== svg) svg.appendChild(el);
     }
 }
 
@@ -1433,6 +1513,18 @@ function syncOverlayPositions() {
     });
 }
 
+/* 02.01: ширина меню-шторки кэшируется, чтобы не читать layout на каждом кадре перетаскивания */
+let mobileDrawerW = 0;
+/* 02.01: узкая тёмная линия между меню и картой, когда карту увели вправо до упора */
+const MOBILE_MAP_GAP = 2;
+function mobileDrawerWidth() {
+    if (!mobileDrawerW) {
+        const el = document.querySelector('.sidebar');
+        if (el) mobileDrawerW = Math.round(el.getBoundingClientRect().width);
+    }
+    return mobileDrawerW;
+}
+
 function clampPan() {
     if (!baseCanvas.width) return;
     const vw = mapContainer.clientWidth;
@@ -1444,8 +1536,8 @@ function clampPan() {
 
     const isMob = typeof IS_MOBILE !== 'undefined' && IS_MOBILE;
     const isDesktopSidebarOpen = !isMob && !document.body.classList.contains('sidebar-collapsed');
-    /* 02.01: на телефоне даём увести карту правее меню — слева появляется тёмное поле */
-    const mobileReveal = isMob ? Math.min(vw * 0.88, 300) : 0;
+    /* 02.01: на телефоне карту уводим до рамки меню и ещё на пару пикселей — остаётся тонкая тёмная линия */
+    const mobileReveal = isMob ? (mobileDrawerWidth() || Math.min(vw * 0.84, 252)) + MOBILE_MAP_GAP : 0;
     const sidebarPad = isDesktopSidebarOpen ? 378 : mobileReveal;
 
 
@@ -2796,6 +2888,7 @@ init();
 let prevViewportW = window.innerWidth,
     prevViewportH = window.innerHeight;
 window.addEventListener('resize', () => {
+    mobileDrawerW = 0;
     if (!baseCanvas.width) return;
     const newW = mapContainer.clientWidth;
     const newH = mapContainer.clientHeight;
@@ -3876,10 +3969,12 @@ function showBookSuggest(input) {
     const box = ensureBookSuggest();
     bookSuggestInput = input;
     const query = String(input.value || '').trim().toLowerCase();
-    const values = bookSuggestValues(input.dataset.suggestKind || 'book');
-    bookSuggestItems = values
-        .filter((it) => !query || it.label.toLowerCase().includes(query) || it.value.toLowerCase().includes(query))
-        .slice(0, 80);
+    const kind = input.dataset.suggestKind || 'book';
+    const values = bookSuggestValues(kind);
+    /* 02.01: тип книги выбирается только из списка — фильтр по введённому тексту ему не нужен */
+    bookSuggestItems = (kind === 'type' ? values : values.filter(
+        (it) => !query || it.label.toLowerCase().includes(query) || it.value.toLowerCase().includes(query),
+    )).slice(0, 80);
     bookSuggestIndex = -1;
     box.innerHTML = '';
     if (!bookSuggestItems.length) {
@@ -3930,6 +4025,11 @@ function attachBookSuggest(input, kind) {
     input._suggestBound = true;
     input.dataset.suggestKind = kind;
     input.setAttribute('autocomplete', 'off');
+    /* 02.01: у типа книги свободного ввода нет — только выбор из списка */
+    if (kind === 'type') {
+        input.readOnly = true;
+        input.classList.add('pick-only');
+    }
     input.removeAttribute('list');
     input.addEventListener('focus', () => showBookSuggest(input));
     input.addEventListener('click', () => showBookSuggest(input));
@@ -4165,12 +4265,24 @@ function libEditBtn(ctx) {
 function openLibraryModal() {
     const modal = document.getElementById('libraryModal');
     if (!modal) return;
-    migrateLibraryEntries();
-    libDraftStart();
-    renderLibrary();
-    updateLibraryCounter();
-    markFormClean('libraryModal');
+    /* окно показываем сразу: даже если каталог/разметка дадут сбой, библиотека откроется */
     modal.style.display = 'flex';
+    try {
+        migrateLibraryEntries();
+        libDraftStart();
+        renderLibrary();
+        updateLibraryCounter();
+        markFormClean('libraryModal');
+    } catch (err) {
+        const box = document.getElementById('libList');
+        if (box && !box.children.length) {
+            box.innerHTML = '';
+            const empty = document.createElement('div');
+            empty.className = 'lib-empty';
+            empty.textContent = t('libraryEmpty');
+            box.appendChild(empty);
+        }
+    }
 }
 
 function closeLibraryModal() {

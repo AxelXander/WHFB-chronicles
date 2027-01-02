@@ -353,7 +353,7 @@
                             data-i18n-title="tipLibrary"
                             title="Выбрать книги для подсказок в карточке флажка"
                             onclick="openLibraryModal()"
-                        ><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v18H6.5A2.5 2.5 0 0 1 4 18.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v18h4.5A2.5 2.5 0 0 0 20 18.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span data-i18n="btnLibrary">Библиотека книг</span></button>
+                        >🗃️ <span data-i18n="btnLibrary">Библиотека книг</span></button>
                         <button
                             class="btn"
                             id="btnLoadDemo"
@@ -772,19 +772,6 @@
             </div>
         </div>
 
-        <!-- Модалка: выбор значения из списка фильтров -->
-        <div class="modal-overlay" id="pickModal">
-            <div class="modal pick-modal">
-                <h2 id="pickModalTitle" data-i18n="pickTitle">Выбор</h2>
-                <div id="pickModalList" class="pick-list"></div>
-                <div class="modal-actions">
-                    <button class="btn" data-i18n="btnCancel" onclick="closeModal('pickModal')" style="width: auto; margin-left: auto">
-                        Отмена
-                    </button>
-                </div>
-            </div>
-        </div>
-
         <!-- Модалка: Библиотека книг -->
         <div class="modal-overlay" id="libraryModal">
             <div class="modal lib-modal">
@@ -862,8 +849,11 @@
                         </button>
                     </div>
                 </div>
-                <p class="lib-source" data-i18n="librarySource">
-                    Список книг — по данным «Лаборатории Фантастики», fantlab.ru/work1507007
+                <p class="lib-source">
+                    <span data-i18n="librarySourcePrefix">Список книг по данным</span>
+                    <a href="https://fantlab.ru/work1507007" target="_blank" rel="noopener" data-i18n="librarySourceLink"
+                        >«Лаборатории Фантастики»</a
+                    >.
                 </p>
             </div>
         </div>
@@ -887,7 +877,14 @@
                     ><input type="text" id="bookEditYear" inputmode="numeric" autocomplete="off" />
                 </div>
                 <div class="form-group">
-                    <label data-i18n="lblBookType">Тип</label><input type="text" id="bookEditType" autocomplete="off" />
+                    <label data-i18n="lblBookType">Тип</label
+                    ><input
+                        type="text"
+                        id="bookEditType"
+                        autocomplete="off"
+                        readonly
+                        data-i18n-ph="bookTypePick"
+                    />
                 </div>
                 <div class="modal-actions">
                     <button
