@@ -279,18 +279,30 @@
                     </div>
                     <select
                         id="filterCycle"
+                        class="pick-native"
                         aria-label="Фильтр по циклу"
                         onchange="onCycleFilterChange()"
                         style="display: none"
                     >
                         <option value="" data-i18n="filterCycleAll">Все циклы</option>
                     </select>
-                    <select id="filterStatus" aria-label="Фильтр по статусу чтения" onchange="renderPins()">
+                    <button type="button" class="pick-field" id="filterCycleBtn" onclick="openFilterPicker('cycle')" style="display: none">
+                        <span id="filterCycleLabel" data-i18n="filterCycleAll">Все циклы</span><span class="pick-caret">▾</span>
+                    </button>
+                    <select
+                        id="filterStatus"
+                        class="pick-native"
+                        aria-label="Фильтр по статусу чтения"
+                        onchange="renderPins(); syncFilterPickers()"
+                    >
                         <option value="all" data-i18n="filterAll">Все статусы чтения</option>
                         <option value="Прочитано" data-i18n="filterRead">✔ Прочитано</option>
                         <option value="Читаю" data-i18n="filterReading">📖 Читаю</option>
                         <option value="В планах" data-i18n="filterPlan">⏳ В планах</option>
                     </select>
+                    <button type="button" class="pick-field" id="filterStatusBtn" onclick="openFilterPicker('status')">
+                        <span id="filterStatusLabel">Все статусы чтения</span><span class="pick-caret">▾</span>
+                    </button>
                     <div class="search-wrap">
                         <input
                             type="text"
@@ -338,11 +350,10 @@
                         <button
                             class="btn"
                             id="btnLibrary"
-                            data-i18n="btnLibrary"
                             data-i18n-title="tipLibrary"
                             title="Выбрать книги для подсказок в карточке флажка"
                             onclick="openLibraryModal()"
-                        >📚 Библиотека книг</button>
+                        ><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v18H6.5A2.5 2.5 0 0 1 4 18.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v18h4.5A2.5 2.5 0 0 0 20 18.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span data-i18n="btnLibrary">Библиотека книг</span></button>
                         <button
                             class="btn"
                             id="btnLoadDemo"
@@ -761,6 +772,19 @@
             </div>
         </div>
 
+        <!-- Модалка: выбор значения из списка фильтров -->
+        <div class="modal-overlay" id="pickModal">
+            <div class="modal pick-modal">
+                <h2 id="pickModalTitle" data-i18n="pickTitle">Выбор</h2>
+                <div id="pickModalList" class="pick-list"></div>
+                <div class="modal-actions">
+                    <button class="btn" data-i18n="btnCancel" onclick="closeModal('pickModal')" style="width: auto; margin-left: auto">
+                        Отмена
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <!-- Модалка: Библиотека книг -->
         <div class="modal-overlay" id="libraryModal">
             <div class="modal lib-modal">
@@ -792,6 +816,13 @@
                     </button>
                     <button class="btn btn-sm" data-i18n="libraryClear" onclick="clearLibrary()">Снять всё</button>
                     <button
+                        class="btn btn-sm lib-add-btn"
+                        data-i18n="libraryAddBook"
+                        onclick="openBookEditor({ mode: 'add' })"
+                    >
+                        ＋ Добавить книгу в этот список
+                    </button>
+                    <button
                         class="btn btn-sm"
                         data-i18n="libraryImport"
                         onclick="document.getElementById('inpLibraryJson').click()"
@@ -808,13 +839,6 @@
                 </div>
                 <div id="libCount" class="lib-count"></div>
                 <div id="libList" class="lib-list"></div>
-                <button
-                    class="btn btn-sm lib-add-btn"
-                    data-i18n="libraryAddBook"
-                    onclick="openBookEditor({ mode: 'add' })"
-                >
-                    ＋ Добавить книгу в этот список
-                </button>
                 <div class="lib-actions">
                     <button
                         class="btn btn-danger lib-del-btn"

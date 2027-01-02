@@ -20,14 +20,6 @@ window.BOOKS_LIBRARY = {
     },
     cycles: [
         {
-            n: "Время легенд",
-            o: "The Time of Legends",
-            b: [
-                { n: "Погибель Драконьего Хребта", o: "The Doom of Dragonback", a: "Гэв Торп", y: 2014, t: "роман" },
-                { n: "Эпоха легенд", o: "Age of Legend", y: 2011, t: "антология" },
-            ],
-        },
-        {
             n: "История Раскола",
             o: "The Sundering",
             b: [
@@ -96,6 +88,14 @@ window.BOOKS_LIBRARY = {
                 { n: "Король-вурдалак. Часть II. Империя личинок", o: "Ghoul King Part II: Empire of Maggots", a: "Джош Рейнольдс", y: 2013, t: "рассказ" },
             ],
         },
+        {
+            n: "Время легенд",
+            o: "The Time of Legends",
+            b: [
+                { n: "Погибель Драконьего Хребта", o: "The Doom of Dragonback", a: "Гэв Торп", y: 2014, t: "роман" },
+                { n: "Эпоха легенд", o: "Age of Legend", y: 2011, t: "антология" },
+            ],
+        },,
         {
             n: "Warhammer: Старый Свет",
             o: "Warhammer: The Old World",

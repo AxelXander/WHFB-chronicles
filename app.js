@@ -341,21 +341,56 @@ function cleanBookField(value) {
         .trim();
 }
 
+/* 02.01: служебное слово «Цикл»/«Книга» в поле «Книга» — не часть названия */
+function stripBookMarker(value) {
+    return String(value || '')
+        .replace(/^\s*(?:цикл|книга)\s*[:.\-–—]?\s*/i, '')
+        .trim();
+}
+
+/* 02.01: в поле могла попасть подпись из библиотеки «Название / Original (год) // Автор: …» */
+function stripLibraryCaption(value) {
+    let s = String(value || '');
+    if (/\s\/\/\s/.test(s)) s = s.split(/\s\/\/\s/)[0];
+    return s.replace(/\s*\((?:19|20)\d{2}\)\s*$/, '');
+}
+
 function splitLegacyBook(pin) {
-    const rawBook = (pin.book || '').trim();
-    const rawCycle = (pin.cycle || '').trim();
-    if (rawCycle) return { book: cleanBookField(rawBook), cycle: cleanBookField(rawCycle) };
-    let m = rawBook.match(/^цикл\s*[«"'](.+?)[»"']$/i);
-    if (m) return { book: '', cycle: cleanBookField(m[1]) };
-    m = rawBook.match(/^[«"'](.+?)[»"']\s*\((.+)\)$/);
-    if (m) return { book: cleanBookField(m[1]), cycle: cleanBookField(m[2]) };
-    return { book: cleanBookField(rawBook), cycle: '' };
+    const rawBook = cleanBookField(stripLibraryCaption(pin.book || ''));
+    const rawCycle = cleanBookField(pin.cycle || '');
+    const hadCycleMarker = /^\s*цикл(?=\s|[:.\-–—]|$)/i.test(rawBook);
+    let book = cleanBookField(stripBookMarker(rawBook));
+    let cycle = rawCycle;
+    if (cycle) {
+        /* 02.01: «Каледор (История Раскола)» при заполненном цикле — оставляем только книгу */
+        const m = book.match(/^(.+?)\s*\((.+)\)$/);
+        if (m && cleanBookField(m[2]).toLowerCase() === cycle.toLowerCase()) book = cleanBookField(m[1]);
+    } else {
+        let m = rawBook.match(/^цикл\s*[«"'](.+?)[»"']$/i);
+        if (m) {
+            book = '';
+            cycle = cleanBookField(m[1]);
+        } else {
+            m = rawBook.match(/^[«"'](.+?)[»"']\s*\((.+)\)$/);
+            if (m) {
+                book = cleanBookField(m[1]);
+                cycle = cleanBookField(m[2]);
+            }
+        }
+    }
+    if (hadCycleMarker) {
+        if (!cycle) cycle = cleanBookField(stripBookMarker(rawBook));
+        if (book.toLowerCase() === cycle.toLowerCase()) book = '';
+    }
+    return { book, cycle };
 }
 
 function migratePinBooks() {
     let changed = false;
     state.pins.forEach((p) => {
         const parts = splitLegacyBook(p);
+        /* 02.01: в сохранённом демо у Малекита стояла книга «Каледор» */
+        if (p.name === 'Малекит' && /^каледор/i.test(parts.book)) parts.book = 'Малекит';
         if (parts.book !== (p.book || '').trim() || parts.cycle !== (p.cycle || '').trim()) {
             p.book = parts.book;
             p.cycle = parts.cycle;
@@ -406,8 +441,60 @@ function renderCycleFilter() {
     else if (prev && state.eras.length > 1) showToast(t('toastCycleReset'));
     cycleFilter = sel.value;
     sel.style.display = groups.size ? '' : 'none';
+    syncFilterPickers();
 }
 
+
+/* 02.01: списки фильтров открываем в своём окне, а не системным списком браузера */
+let pickKind = '';
+function syncFilterPickers() {
+    [
+        ['filterCycle', 'filterCycleBtn', 'filterCycleLabel'],
+        ['filterStatus', 'filterStatusBtn', 'filterStatusLabel'],
+    ].forEach(([selId, btnId, lblId]) => {
+        const sel = document.getElementById(selId);
+        const btn = document.getElementById(btnId);
+        const lbl = document.getElementById(lblId);
+        if (!sel || !btn || !lbl) return;
+        const opt = sel.options[sel.selectedIndex] || sel.options[0];
+        lbl.textContent = opt ? opt.textContent : '';
+        btn.style.display = sel.style.display === 'none' ? 'none' : '';
+    });
+}
+
+function openFilterPicker(kind) {
+    const sel = document.getElementById(kind === 'cycle' ? 'filterCycle' : 'filterStatus');
+    const modal = document.getElementById('pickModal');
+    const list = document.getElementById('pickModalList');
+    if (!sel || !modal || !list) return;
+    pickKind = kind;
+    const title = document.getElementById('pickModalTitle');
+    if (title) title.textContent = t(kind === 'cycle' ? 'filterCycleTitle' : 'filterStatusTitle');
+    list.innerHTML = '';
+    Array.from(sel.options).forEach((opt) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'pick-item' + (opt.value === sel.value ? ' selected' : '');
+        row.textContent = opt.textContent;
+        row.onclick = () => {
+            sel.value = opt.value;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+            syncFilterPickers();
+            closeModal('pickModal');
+        };
+        list.appendChild(row);
+    });
+    modal.style.display = 'flex';
+}
+
+(function bindPickModal() {
+    const modal = document.getElementById('pickModal');
+    if (modal) {
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeModal('pickModal');
+        });
+    }
+})();
 
 let modalClosedAt = 0;
 function isModalCooldown() {
@@ -771,6 +858,8 @@ function selectEra(eraId, syncSlider = true) {
         });
     }
 
+    /* 02.01: при смене эпохи пересобираем заливку и свечение границ выбранной фракции */
+    if (typeof provinceStyleCache !== 'undefined') provinceStyleCache.clear();
     renderVectorProvinces();
     if (!isEraDragging) {
         renderPins();
@@ -1360,9 +1449,11 @@ function clampPan() {
     const marginX = vw * 0.12;
     const marginY = vh * 0.12;
 
-    const isDesktopSidebarOpen =
-        (typeof IS_MOBILE === 'undefined' || !IS_MOBILE) && !document.body.classList.contains('sidebar-collapsed');
-    const sidebarPad = isDesktopSidebarOpen ? 378 : 0;
+    const isMob = typeof IS_MOBILE !== 'undefined' && IS_MOBILE;
+    const isDesktopSidebarOpen = !isMob && !document.body.classList.contains('sidebar-collapsed');
+    /* 02.01: на телефоне даём увести карту правее меню — слева появляется тёмное поле */
+    const mobileReveal = isMob ? Math.min(vw * 0.88, 300) : 0;
+    const sidebarPad = isDesktopSidebarOpen ? 378 : mobileReveal;
 
 
     if (mw <= vw) {
@@ -1554,6 +1645,7 @@ function updateReadingStats() {
 }
 
 function renderPins() {
+    if (typeof syncFilterPickers === 'function') syncFilterPickers();
     renderCycleFilter();
     const layer = document.getElementById('pinsLayer');
     const statusFilter = document.getElementById('filterStatus').value;
@@ -2521,11 +2613,15 @@ function openHelpModal() {
         },
         {
             title: t('helpSecSearch'),
-            rows: [[t('helpSearchGlobal'), t('helpSearchGlobalKey')]],
+            rows: [[t('helpSearchGlobal'), t(isMob ? 'helpSearchGlobalKeyMob' : 'helpSearchGlobalKey')]],
         },
         {
             title: t('helpSecTools'),
-            rows: [...toolsRows, [t('helpErasDesk'), t('helpErasDeskKey')], [t('helpUndoDesk'), t('helpUndoDeskKey')]],
+            rows: [
+                ...toolsRows,
+                [t('helpErasDesk'), t('helpErasDeskKey')],
+                [t('helpUndoDesk'), t(isMob ? 'helpUndoMobKey' : 'helpUndoDeskKey')],
+            ],
         },
         {
             title: t('helpSecData'),
@@ -3731,6 +3827,15 @@ let bookSuggestIndex = -1;
 
 function bookSuggestValues(kind) {
     const map = new Map();
+    if (kind === 'type') {
+        const en = libLang() === 'en';
+        libAllBooks().forEach((b) => {
+            if (!b.t) return;
+            const value = en ? libTypeName(b.t) : b.t;
+            if (value && !map.has(value)) map.set(value, value);
+        });
+        return Array.from(map, ([value, label]) => ({ value, label }));
+    }
     if (kind === 'book') {
         libraryList().forEach((b) => {
             if (b.n) map.set(b.n, libDisplayBook(b.n));
@@ -4366,3 +4471,4 @@ refreshBookSuggestions();
 attachBookSuggest(document.getElementById('pinBook'), 'book');
 attachBookSuggest(document.getElementById('pinCycle'), 'cycle');
 attachBookSuggest(document.getElementById('bookEditCycle'), 'cycle');
+attachBookSuggest(document.getElementById('bookEditType'), 'type');

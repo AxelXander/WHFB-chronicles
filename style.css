@@ -1771,8 +1771,8 @@ body.is-mobile .lib-modal .lib-list {
         0 0 0 1px rgba(0, 0, 0, 0.9),
         0 2px 8px 2px rgba(0, 0, 0, 0.85),
         0 0 10px 1px rgba(0, 0, 0, 0.55),
-        0 0 1px 2px rgba(226, 221, 208, 0.36),
-        0 0 2px 2px rgba(206, 200, 186, 0.18);
+        0 0 12px 3px rgba(226, 221, 208, 0.36),
+        0 0 22px 7px rgba(206, 200, 186, 0.18);
 }
 /* Светлая кромка по краю карты: без неё чёрная тень на почти чёрном фоне не читается */
 #mapShadow::after {
@@ -2071,4 +2071,49 @@ body.is-mobile .help-key {
 }
 body.is-mobile .help-modal-body {
     gap: 6px;
+}
+
+/* --- 02.01: списки фильтров в своём окне, значок у кнопки библиотеки --- */
+.pick-native { display: none !important; }
+.pick-field {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    width: 100%; margin: 6px 0; padding: 7px 10px;
+    background: var(--input-bg); border: 1px solid var(--border-gold); border-radius: 4px;
+    color: var(--text-main); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+@media (hover: hover) {
+    .pick-field:hover { background: #3a3128; border-color: var(--gold-bright); }
+}
+.pick-caret { color: var(--gold-bright); font-size: 10px; line-height: 1; flex: 0 0 auto; }
+.pick-modal { width: 380px; }
+.pick-list { display: flex; flex-direction: column; gap: 4px; max-height: 54vh; overflow-y: auto; margin: 6px 0 10px; }
+.pick-item {
+    display: block; width: 100%; padding: 8px 10px;
+    background: var(--input-bg); border: 1px solid #453a2d; border-radius: 4px;
+    color: var(--text-main); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+.pick-item:hover, .pick-item.selected {
+    background: rgba(201, 168, 107, 0.16); border-color: var(--gold-bright); color: var(--gold-bright);
+}
+.btn-ico { width: 15px; height: 15px; margin-right: 6px; vertical-align: -2px; flex: 0 0 auto; }
+#btnLibrary { display: flex; align-items: center; justify-content: center; }
+.lib-toolbar .lib-add-btn { width: auto; margin-top: 0; }
+
+/* --- 02.01: стик, подсказка, библиотека в горизонтали, шапка --- */
+body.is-mobile .joystick-zone { bottom: max(16px, env(safe-area-inset-bottom)); width: 82px; height: 82px; }
+body.is-mobile .status-bar {
+    left: calc(max(16px, env(safe-area-inset-left)) + 96px);
+    right: max(58px, calc(env(safe-area-inset-right) + 46px));
+    bottom: max(42px, calc(env(safe-area-inset-bottom) + 26px));
+    max-width: none; text-align: center;
+}
+body.is-mobile .lib-toolbar .lib-add-btn { margin-top: 0; }
+html[lang='en'] body.is-mobile .header h1 { font-size: 14px; }
+@media (orientation: landscape) {
+    body.is-mobile .header { height: calc(54px + env(safe-area-inset-top)); padding-bottom: 8px; }
+    body.is-mobile #libraryModal { padding: calc(4px + env(safe-area-inset-top)) 8px 4px; }
+    body.is-mobile .lib-modal { padding: 8px 10px 6px; }
+    body.is-mobile .lib-modal .lib-hint, body.is-mobile .lib-modal .lib-source { display: none; }
+    body.is-mobile .lib-modal .lib-toolbar, body.is-mobile .lib-modal .lib-count { margin-top: 4px; margin-bottom: 4px; }
+    body.is-mobile .lib-modal .lib-actions { margin-top: 6px; }
 }
