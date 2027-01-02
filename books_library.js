@@ -95,7 +95,7 @@ window.BOOKS_LIBRARY = {
                 { n: "Погибель Драконьего Хребта", o: "The Doom of Dragonback", a: "Гэв Торп", y: 2014, t: "роман" },
                 { n: "Эпоха легенд", o: "Age of Legend", y: 2011, t: "антология" },
             ],
-        },,
+        },
         {
             n: "Warhammer: Старый Свет",
             o: "Warhammer: The Old World",
